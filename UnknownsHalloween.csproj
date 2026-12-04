@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net6.0</TargetFramework>
-        <Version>1.1.5.1</Version>
+        <Version>1.1.6</Version>
         <Description>Unknown's Halloween - add-on for Unknown's Collection: four full-body Halloween costume hats (Freddy, Jason, Xenomorph, Ghostface) with idle/walk animation and kill cutscenes, plus the Xenomorph role (neutral killer). Built for AU 2024.11.26 / BepInEx 6.0.0-be.697 / Reactor 2.3.1.</Description>
         <Authors>DaUnknown-0</Authors>
         <LangVersion>latest</LangVersion>
@@ -70,12 +70,12 @@
              "<ResourceNamespace>.<file>". Embedded: map button and icon, minimaps, eject direction (JSON) and the two
              eject overlays both maps share; floor/props/consoles (.atx, python ../UnknownsAtlas/tools/pack_textures.py
              Resources/villa villa), minigames, intro and eject art come with the asset packages. -->
-        <EmbeddedResource Include="Resources\villa\button_villa.png;Resources\villa\icon_villa.png;Resources\villa\villa_minimap_*.png;Resources\villa\task_eject_*.png;Resources\villa\*.json;Resources\villa\*.wav"
+        <EmbeddedResource Include="Resources\villa\button_villa.png;Resources\villa\icon_villa.png;Resources\villa\villa_minimap_*.png;Resources\villa\task_eject_*.png;Resources\villa\task_ui_*.png;Resources\villa\*.json;Resources\villa\*.wav"
                           LogicalName="UnknownsHalloween.Resources.%(Filename)%(Extension)" />
         <!-- Ravenhollow Cemetery (Atlas map file, tools/gen_graveyard.py): map.json, button, icon and minimap embedded,
              the .atx packs (python ../UnknownsAtlas/tools/pack_textures.py Resources/graveyard graveyard) and the minigame
              art come with the asset packages. -->
-        <EmbeddedResource Include="Resources\graveyard\map.json;Resources\graveyard\button_graveyard.png;Resources\graveyard\icon_graveyard.png;Resources\graveyard\graveyard_minimap.png"
+        <EmbeddedResource Include="Resources\graveyard\map.json;Resources\graveyard\button_graveyard.png;Resources\graveyard\icon_graveyard.png;Resources\graveyard\graveyard_minimap.png;Resources\graveyard\task_ui_*.png"
                           LogicalName="UnknownsHalloween.Resources.graveyard.%(Filename)%(Extension)" />
         <!-- Ravenhollow eject scenes (tools/gen_graveyard_eject.py + tools/graveyard_eject.py): the direction (JSON) is
              embedded, the pictures come with the asset packages. Flat like the villa (EjectEngine looks under

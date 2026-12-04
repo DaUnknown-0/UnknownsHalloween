@@ -33,8 +33,8 @@ CS = ROOT / "HalloweenAssetCatalog.g.cs"
 # Ordner -> (Praefix des Ressourcennamens wie in der csproj, Dateien, die eingebettet bleiben)
 FOLDERS = {
     "hats": ("hats.", ["hw_xenomorph_icon.png", "hw_banshee_icon.png"]),
-    "villa": ("", ["button_villa.png", "icon_villa.png", "villa_minimap_*.png", "task_eject_*.png", "*.json", "*.wav"]),
-    "graveyard": ("graveyard.", ["map.json", "button_graveyard.png", "icon_graveyard.png", "graveyard_minimap.png"]),
+    "villa": ("", ["button_villa.png", "icon_villa.png", "villa_minimap_*.png", "task_eject_*.png", "task_ui_*.png", "*.json", "*.wav"]),
+    "graveyard": ("graveyard.", ["map.json", "button_graveyard.png", "icon_graveyard.png", "graveyard_minimap.png", "task_ui_*.png"]),
     "graveyard_eject": ("", ["*.json"]),
     "candy_eject": ("", ["*.json", "*.wav"]),
 }

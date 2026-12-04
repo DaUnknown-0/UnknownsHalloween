@@ -129,9 +129,8 @@ FIXED = {
     "Admin/NoOxyConsole/1": (33.3, 20.4),
     "Electrical/SwitchConsole/0": (6.9, 8.9),             # Sicherungskasten im Heizungskeller
     "Comms/FixCommsConsole/0": (26.3, 1.6),               # Funkraum, Ostwand
-    "MedBay/MedScanner/0": (21.4, 21.4),                  # Schminkstuhl
+    "MedBay/MedScanner/0": (20.6, 22.3),                  # Schminkstuhl; 04.12. (Task-Umbau): 1,1 m nach Suedwesten, lag 1,3 m vom Kunstblutregal
     "Security/FixWiringConsole/5": (11.45, 22.4),         # Regie, Westwand (zu eng fuer die Automatik)
-    "Nav/FixWiringConsole/3": (33.4, 4.65),               # Sternwarte, Nordostecke an der Wand (n78, 28.10. abends)
     # Aufgabe aus Airship (Atlas ForeignTasks): Burger braten am Herd der Kueche (User 15.10.)
     "LowerEngine/MakeBurger/0": (1.6, 1.35),             # 28.10.: der grosse Herd ist jetzt die Konsole selbst (n66)
     # 28.10. Feedback DrSuspect (Atlas-Reiter aus Airship, HollowmereMap.ForeignTasks)
@@ -140,10 +139,16 @@ FIXED = {
     "Admin/FixWiringConsole/2": (26.6, 19.1),             # Elektro an die linke Wand (n33); 29.10. abends: ganz an die Westwand, nicht mehr im Durchgang (n08)
     "Weapons/UploadDataConsole/1": (31.85, 12.55),        # stand hinter dem Baeren (n18)
     "Nav/StabilizeSteeringConsole/0": (30.6, 6.55),       # Teleskop in die Raummitte, ersetzt das zweite Teleskop (n80/n81); 29.10. abends 250 % (n20), deshalb 0,4 m nach Sueden
-    "Nav/UploadDataConsole/0": (28.4, 7.45),
+    # 04.12. (Task-Umbau, Assets/TaskRework): Observatory von fuenf auf drei Tasks. Der Bandwagen steht in der Long Library vor
+    # dem Lesetisch (beide Varianten), der Wandkasten Nav/FixWiringConsole/3 je Variante unten; die Umleitung rueckt auf den Platz des Wagens
+    "Nav/UploadDataConsole/0": (5.5, 17.45),
+    "Nav/DivertPowerConsole/1": (28.4, 7.45),             # lag 1,4 bis 1,8 m neben der Sternkarte (Chart Course)
     # 17.11.: festgeschrieben wie in der eingecheckten g.cs (ein Neulauf vertauschte die beiden Admin-Konsolen)
     "Admin/SwipeCardConsole/0": (30.67, 18.75),
     "Admin/UploadDataConsole/0": (27.98, 22.95),
+    # 04.12.: festgeschrieben wie in der eingecheckten g.cs; die neuen festen Plaetze des Task-Umbaus verschoeben sie sonst
+    "Cafeteria/DataConsole/2": (22.25, 13.12),
+    "Cafeteria/GarbageConsole/2": (15.69, 19.55),
 }
 
 # Feste Konsolen nur einer Variante (seit der Einrichtung 15.10. finden sie sonst keinen freien Wandplatz)
@@ -153,13 +158,22 @@ FIXED_SMALL = {
     "Storage/AirlockConsole/0": (31.3, 3.7),             # Prop Store, Suedwand
     # 17.11.: Kueche festgeschrieben, die Nordostecke gehoert der Dienstbotentreppe (Obergeschoss)
     "LowerEngine/AlignEngineConsole/1": (3.7, 0.75),
-    "LowerEngine/DivertPowerConsole/1": (0.75, 3.95),
-    "LowerEngine/FuelEngineConsole/0": (0.75, 5.25),
+    "LowerEngine/DivertPowerConsole/1": (0.75, 3.4),     # 04.12.: beide an der Westwand auseinander (lagen 1,3 m)
+    "LowerEngine/FuelEngineConsole/0": (0.75, 5.6),
+    # 04.12. (Task-Umbau): Long Library und Portrait Gallery hatten keinen Task, Boiler Room und Observatory fuenf
+    "Nav/FixWiringConsole/3": (7.6, 14.6),               # Long Library, Nordwand (zum Heizungskeller)
+    "Electrical/FixWiringConsole/0": (23.65, 16.77),     # Portrait Gallery, Westwand
+    "Electrical/UploadDataConsole/0": (24.9, 23.3),      # Portrait Gallery, Suedende
+    "UpperEngine/AlignEngineConsole/0": (27.3, 10.2),    # Trophy Room, freie Flaeche westlich vom Billardtisch (an der Ostwand stand er im Baeren; Align-Schritte lagen 7 m auseinander)
+    # festgeschrieben wie in der eingecheckten g.cs (die Automatik wuerde sie nach dem Umbau anders verteilen)
+    "Shields/DivertPowerConsole/1": (0.75, 22.47),
+    "Shields/ShieldConsole/0": (5.59, 19.75),
+    "UpperEngine/DivertPowerConsole/1": (9.85, 0.75),
+    "UpperEngine/FuelEngineConsole/0": (10.25, 6.05),
 }
-# Nur gross: Crew Camp (UpperEngine) - Umleitung neben die Triebwerksausrichtung an der Hauswand (User 24.10.)
+# Nur gross: Crew Camp (UpperEngine) - Umleitung neben die Triebwerksausrichtung an der Hauswand (User 24.10.; seit 04.12. im Graveyard)
 FIXED_LARGE = {
     "LifeSupp/NoOxyConsole/0": (39.35, 10.3),            # 29.10. abends: O2 aussen auf der Terrasse, zweite Konsole bleibt im Arbeitszimmer
-    "UpperEngine/DivertPowerConsole/1": (7.1, 24.6),
     "Storage/WaterBench/0": (44.0, 7.0),                  # Pflanzen giessen, Gewaechshaus (n24)
     "UpperEngine/Campfire/0": (5.2, 29.05),               # Marshmallows am Lagerfeuer (n62)
     "UpperEngine/CampGenerator/0": (9.2, 24.95),          # Generator im Crew Camp statt in der Kueche (n67)
@@ -168,9 +182,19 @@ FIXED_LARGE = {
     # 17.11.: Kueche festgeschrieben (Dienstbotentreppe in der Nordostecke)
     "LowerEngine/FuelEngineConsole/0": (3.7, 0.75),
     "LowerEngine/DivertPowerConsole/1": (0.75, 5.25),
+    # 04.12. (Task-Umbau, Assets/TaskRework): leere Raeume bekommen einen Task, die Fuel-Kette wird kuerzer (war 162 m)
+    "Storage/gasCanConsole/0": (12.9, 29.35),            # Driveway, Suedwestecke neben der Tuer zum Crew Camp
+    "Storage/FixWiringConsole/1": (29.6, 26.65),         # Fountain Court, Nordmauer
+    "Nav/FixWiringConsole/3": (23.65, 16.77),            # Portrait Gallery, Westwand
+    "Electrical/FixWiringConsole/0": (2.2, 19.65),       # Chapel, Nordwand neben der Engelsstatue
+    "Electrical/UploadDataConsole/0": (7.65, 2.0),       # Laundry, Westwand neben der Mangel
+    "UpperEngine/DivertPowerConsole/1": (40.65, 25.0),   # Graveyard, Westmauer (stand im Crew Camp an der Hauswand)
+    "Admin/FixWiringConsole/2": (33.35, 2.0),            # Box Room, Ostwand zwischen Kisten und Sarg
+    "LifeSupp/DivertPowerConsole/1": (34.65, 24.5),      # Terrace, an der Hauswand am Suedende
+    "Storage/AirlockConsole/0": (49.25, 8.99),           # festgeschrieben wie in der eingecheckten g.cs
 }
 FIXED_BOTH_EXTRA = {
-    "Security/DivertPowerConsole/1": (12.6, 21.55),       # Regie
+    "Security/DivertPowerConsole/1": (13.8, 21.6),        # Regie; 04.12.: 1,2 m nach Osten, lag 1,4 m vom Wandkasten
     "MedBay/MedBayConsole/0": (22.5, 20.7),              # Maske, rechts vom Kunstblutregal
     "LifeSupp/DivertPowerConsole/1": (29.2, 17.45),      # Kaminzimmer, Suedwand (25.10.: in der Suedostecke lag Vent 8 in ihrer Fussflaeche)
 }
