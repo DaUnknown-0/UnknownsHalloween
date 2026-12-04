@@ -14684,7 +14684,7 @@
  "noFadeKinds": [],
  "consoles": {
   "Admin/FixWiringConsole/2": [
-   -8.26,
+   -8.85,
    -16.45
   ],
   "Admin/NoOxyConsole/1": [
@@ -14728,8 +14728,8 @@
    -12.55
   ],
   "Electrical/DivertPowerConsole/0": [
-   9.23,
-   -16.45
+   10.0,
+   -15.6
   ],
   "Electrical/FixWiringConsole/0": [
    8.0,
@@ -14741,7 +14741,7 @@
   ],
   "Electrical/UploadDataConsole/0": [
    6.55,
-   -14.23
+   -14.75
   ],
   "LifeSupp/CleanFilterConsole/0": [
    20.54,
@@ -14752,8 +14752,8 @@
    15.45
   ],
   "LifeSupp/GarbageConsole/0": [
-   16.31,
-   10.55
+   -21.4,
+   -14.4
   ],
   "LifeSupp/NoOxyConsole/0": [
    20.8,
@@ -14788,16 +14788,16 @@
    8.55
   ],
   "Nav/FixWiringConsole/3": [
-   4.03,
-   8.55
+   21.5,
+   0.0
   ],
   "Nav/StabilizeSteeringConsole/0": [
    6.23,
    17.45
   ],
   "Nav/UploadDataConsole/0": [
-   10.45,
-   11.9
+   9.2,
+   2.2
   ],
   "Reactor/LowerHandConsole/1": [
    -15.4,
@@ -15301,6 +15301,7 @@
   "FixLights": "fusebox"
  },
  "taskArt": {
+  "task_ui_plaque.png": "task_ui_plaque_gy.png",
   "task_museum_panel.png": "task_gy_panel.png",
   "task_wald_panel.png": "task_gy_panel.png",
   "task_shop_panel.png": "task_gy_panel.png",

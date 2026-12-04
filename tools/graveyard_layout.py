@@ -78,6 +78,22 @@ FIXED = {
     "Electrical/SwitchConsole/0": (10.3, -12.6),
     "Comms/FixCommsConsole/0": (2.3, -17.3),
     "MedBay/MedScanner/0": (20.8, -2.2),
+    # 04.12. (Task-Umbau, Assets/TaskRework): Old Graves von fuenf auf drei Tasks, kuerzerer Kranzweg, enge Paare abgerueckt
+    "Nav/FixWiringConsole/3": (21.5, 0.0),             # Morgue, Ostwand (die Leichenhalle hatte nur Sample und Scan)
+    "Nav/UploadDataConsole/0": (9.2, 2.2),             # Ward Stones, zwischen den beiden noerdlichen Menhiren
+    "LifeSupp/GarbageConsole/0": (-21.4, -14.4),       # Crematorium, Westwand (der Weg vom Mausoleum zum Coffin Store war 45 m)
+    "Admin/FixWiringConsole/2": (-8.85, -16.45),       # lag 1,8 m neben dem Abklatsch (Upload)
+    "Electrical/UploadDataConsole/0": (6.55, -14.75),  # lag 1,7 m unter der Dochtbank (Calibrate)
+    "Electrical/DivertPowerConsole/0": (10.0, -15.6),  # lag 1,2 m neben dem Lampenkasten (Wiring)
+    # festgeschrieben wie in der eingecheckten map.json (die Automatik wuerde sie nach dem Umbau anders verteilen)
+    "Electrical/CalibrateConsole/0": (6.7, -12.55),
+    "Electrical/FixWiringConsole/0": (8.0, -16.45),
+    "LifeSupp/DivertPowerConsole/1": (17.88, 15.45),
+    "LowerEngine/AlignEngineConsole/1": (-21.3, -10.55),
+    "LowerEngine/FuelEngineConsole/0": (-16.48, -10.55),
+    "Nav/DivertPowerConsole/1": (8.23, 8.55),
+    "Shields/DivertPowerConsole/1": (11.45, -1.08),
+    "Shields/ShieldConsole/0": (7.55, -0.9),
 }
 VENTS = {
     0: (-16.6, 15.6), 3: (-1.4, 16.6), 12: (9.6, 16.6), 6: (15.0, 15.2),

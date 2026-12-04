@@ -302,6 +302,8 @@ internal static class HollowmereMap
         // Tafeln
         { "task_museum_panel.png", "task_villa_panel.png" }, { "task_wald_panel.png", "task_villa_panel.png" },
         { "task_shop_panel.png", "task_villa_panel.png" }, { "task_steel_panel.png", "task_villa_machine.png" },
+        // Titelschild der gemeinsamen Rueckmeldung (04.12., Atlas zeichnet Schild, Punkte, Leiste, Stempel): Nussbaum und Messing
+        { "task_ui_plaque.png", "task_ui_plaque_villa.png" },
         // Sweep the Chimney
         { "dust:task_museum_dino.png", "task_villa_flue.png" }, { "dust:task_museum_dust.png", "task_villa_soot.png" },
         { "dust:task_brush.png", "task_villa_brush.png" },
@@ -373,6 +375,7 @@ internal static class HollowmereMap
         { "bins:PAPER", "SCRIPTS" }, { "bins:GLASS", "BOTTLES" }, { "bins:OTHER", "PROPS" },
         { "climate:TEMP", "KEY" }, { "climate:HUMIDITY", "FILL" }, { "climate:LIGHT", "BACK" },
         { "waterworks:PLAN", "FLUE" },
+        { "lanterns:LIGHT THE LANTERNS", "LIGHT THE CANDLES" },
         { "watering:HOLD ON EACH ONE", "WATER EACH PLANT" }, { "watering:DONE", "ALL WATERED" },
         { "roast:HOLD ON EACH ONE", "TOAST EACH ONE" }, { "roast:DONE", "PERFECTLY GOLDEN" },
         { "lunch:PAPER", "FOOD" }, { "lunch:GLASS", "DRINKS" }, { "lunch:OTHER", "TRASH" },

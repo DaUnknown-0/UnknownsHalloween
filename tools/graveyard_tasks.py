@@ -694,6 +694,7 @@ CUSTOM_TASKS = {
 }
 
 TASK_ART = {
+    "task_ui_plaque.png": "task_ui_plaque_gy.png",
     "task_museum_panel.png": "task_gy_panel.png", "task_wald_panel.png": "task_gy_panel.png",
     "task_shop_panel.png": "task_gy_panel.png", "task_steel_panel.png": "task_gy_iron.png",
     "dust:task_museum_dino.png": "task_gy_crypt.png", "dust:task_museum_dust.png": "task_gy_dust.png", "dust:task_brush.png": "task_gy_broom.png",
