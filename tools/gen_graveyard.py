@@ -32,6 +32,7 @@ sys.path.insert(0, str(HERE))
 import map_labels  # noqa: E402  (aus Atlas)
 import museum_art as A  # noqa: E402  (pack, shape_bounds)
 import graveyard_layout as L  # noqa: E402
+import keep_foreign  # noqa: E402  Signatur-Tasks (map.json "foreignTasks", Assets/TaskRework/signature_tasks.py) ueberleben den Lauf
 
 KEY = "graveyard"
 FLOOR_PPM = 128
@@ -481,8 +482,9 @@ def emit(ctx, tiles, ppm, props, console_sprites, extra):
         "minLight": 1.0, "maxLight": 5.0,
         "viewSpots": [v2(L.SPAWN), v2((3.0, 13.0)), v2((-18.0, 10.2)), v2((18.0, 13.0)), v2((19.0, -14.5))],
         "taskNames": L.TASK_NAMES,
-        "customTasks": extra.get("customTasks", {}), "taskArt": extra.get("taskArt", {}), "taskText": extra.get("taskText", {}),
+        "customTasks": extra.get("customTasks", {}), "taskArt": extra.get("taskArt", {}), "taskText": extra.get("taskText", {}), "taskFx": extra.get("taskFx", {}),
     }
+    keep_foreign.restore(_FOREIGN, data)
     (OUT / "map.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
     print(f"map.json: rooms {len(rms)}, doors {len(vert)}V/{len(hori)}H, consoles {len(consoles)}, vents {len(L.VENTS)}, "
           f"hallways {len(halls)}, props {len(props)}, sprites {len(console_sprites)}")
@@ -513,7 +515,12 @@ def preview(ctx):
     print(PREVIEW / "preview.png", im.size)
 
 
+_FOREIGN = None        # Schnappschuss der Signatur-Tasks (keep_foreign), aus main
+
+
 def main(argv):
+    global _FOREIGN
+    _FOREIGN = keep_foreign.snapshot_or_none(OUT / "map.json", OUT)
     ppm = 40 if "--fast" in argv else FLOOR_PPM
     walk, outdoor, shells, doors = build()
     rms = rooms(walk)
