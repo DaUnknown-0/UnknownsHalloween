@@ -755,9 +755,18 @@ def render(out_dir):
         print("WARN task art missing:", missing)
 
 
+# Welt-Effekte der sichtbaren Tasks (Schluessel "taskFx", AtlasWorldFx): Beweis fuer andere Spieler am Ort der Konsole.
+# task_fx_*.png liefert Unknown's Atlas, der Rabe ist der des Minispiels.
+TASK_FX = {
+    "PrimeShields": {"kind": "lamps", "art": "task_fx_flame.png", "count": 3, "scale": 0.35, "time": 6.0, "spread": 0.45, "dy": 1.0},
+    "ClearAsteroids": {"kind": "burst", "art": "task_gy_raven.png", "count": 4, "scale": 0.45, "time": 1.4, "spread": 2.0, "dy": 0.7},
+    "EmptyGarbage": {"kind": "burst", "art": "task_fx_leaf.png", "count": 6, "scale": 0.5, "time": 1.2, "spread": 1.2, "dy": 0.6},
+}
+
+
 def map_extra(out_dir):
     render(out_dir)
-    return {"customTasks": CUSTOM_TASKS, "taskArt": TASK_ART, "taskText": TASK_TEXT}
+    return {"customTasks": CUSTOM_TASKS, "taskArt": TASK_ART, "taskText": TASK_TEXT, "taskFx": TASK_FX}
 
 
 if __name__ == "__main__":

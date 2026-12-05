@@ -133,6 +133,7 @@ internal static class HollowmereMap
         d.CustomTasks = CustomTasks();
         d.TaskArt = TaskArt();
         d.TaskText = TaskText();
+        AddTaskFx(d);
         bool upper = Upper;
         if (upper) WithUpper(d, Large);
         // Mechaniken (Geheimgaenge, Uhr, Kerzen): je Bau ein frisches Objekt, Atlas ruft es ueber IAtlasMapWorld
@@ -296,6 +297,35 @@ internal static class HollowmereMap
         // 05.11. (Feedback 28.10., n23): die Riesenpflanze im Gewaechshaus fuettern
         { TaskTypes.PickUpTowels, "feed" },
     };
+
+    // Welt-Effekte der sichtbaren Tasks (Beweis fuer andere Spieler, AtlasWorldFx). Feld und Typ gibt es erst ab dem
+    // Atlas mit TaskFx, daher per Reflection; aelteres Atlas: Feld fehlt, nichts passiert.
+    private static void AddTaskFx(AtlasMapDef d)
+    {
+        try
+        {
+            var dict = typeof(AtlasMapDef).GetField("TaskFx")?.GetValue(d) as System.Collections.IDictionary;
+            var type = typeof(AtlasMapDef).Assembly.GetType("UnknownsAtlas.AtlasTaskFx");
+            if (dict == null || type == null) return;
+            void Add(TaskTypes task, string kind, string art, int count, float scale, float time, float spread, float dy, Color? color = null)
+            {
+                var fx = System.Activator.CreateInstance(type);
+                type.GetField("Kind").SetValue(fx, kind);
+                type.GetField("Art").SetValue(fx, art);
+                type.GetField("Count").SetValue(fx, count);
+                type.GetField("Scale").SetValue(fx, scale);
+                type.GetField("Time").SetValue(fx, time);
+                type.GetField("Spread").SetValue(fx, spread);
+                type.GetField("Dy").SetValue(fx, dy);
+                if (color.HasValue) type.GetField("Color").SetValue(fx, color.Value);
+                dict[task] = fx;
+            }
+            Add(TaskTypes.PrimeShields, "lamps", "task_fx_flame.png", 3, 0.35f, 6f, 0.45f, 1.0f);                // Light the Ward Candles
+            Add(TaskTypes.ClearAsteroids, "burst", "task_villa_bat.png", 4, 0.45f, 1.4f, 2.0f, 0.7f);            // Shoo the Bats
+            Add(TaskTypes.EmptyGarbage, "puff", "task_fx_dust.png", 2, 0.8f, 1.4f, 1.0f, 0.7f, new Color(0.85f, 0.82f, 0.77f));
+        }
+        catch (System.Exception e) { HalloweenPlugin.Logger.LogWarning($"[Halloween/Villa] task effects: {e.Message}"); }
+    }
 
     private static Dictionary<string, string> TaskArt() => new()
     {

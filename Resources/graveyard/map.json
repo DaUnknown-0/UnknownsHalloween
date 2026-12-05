@@ -14679,6 +14679,26 @@
    "h": 328,
    "pivotX": 0.5,
    "pivotY": 0.1463
+  },
+  {
+   "key": "Nav/FixShower/0",
+   "atlas": 5,
+   "x": 4,
+   "y": 4,
+   "w": 224,
+   "h": 198,
+   "pivotX": 0.5,
+   "pivotY": 0.0
+  },
+  {
+   "key": "LifeSupp/PolishRuby/0",
+   "atlas": 5,
+   "x": 232,
+   "y": 4,
+   "w": 211,
+   "h": 218,
+   "pivotX": 0.5,
+   "pivotY": 0.0
   }
  ],
  "noFadeKinds": [],
@@ -14866,6 +14886,14 @@
   "Weapons/WeaponConsole/0": [
    -7.55,
    4.43
+  ],
+  "Nav/FixShower/0": [
+   7.0,
+   14.6
+  ],
+  "LifeSupp/PolishRuby/0": [
+   15.6,
+   14.0
   ]
  },
  "emergencyButton": [
@@ -15279,7 +15307,9 @@
   "ResetReactor": "Death Knell",
   "RestoreOxy": "Miasma",
   "FixLights": "Lanterns Out",
-  "FixComms": "Gate Bell Silent"
+  "FixComms": "Gate Bell Silent",
+  "FixShower": "Water the Grave Flowers",
+  "PolishRuby": "Piece Together the Headstone"
  },
  "customTasks": {
   "FixWiring": "splice",
@@ -15298,7 +15328,9 @@
   "FuelEngines": "refuel",
   "InspectSample": "pigment",
   "RestoreOxy": "waterworks",
-  "FixLights": "fusebox"
+  "FixLights": "fusebox",
+  "FixShower": "watering",
+  "PolishRuby": "tomb"
  },
  "taskArt": {
   "task_ui_plaque.png": "task_ui_plaque_gy.png",
@@ -15385,6 +15417,27 @@
   "climate:TEMP": "WICK",
   "climate:HUMIDITY": "OIL",
   "climate:LIGHT": "FLAME",
-  "waterworks:PLAN": "VENT"
- }
+  "waterworks:PLAN": "VENT",
+  "watering:HOLD ON EACH ONE": "WATER EACH GRAVE",
+  "watering:DONE": "ALL WATERED"
+ },
+ "taskFx": {
+  "PrimeShields": {"kind": "lamps", "art": "task_fx_flame.png", "count": 3, "scale": 0.35, "time": 6.0, "spread": 0.45, "dy": 1.0},
+  "ClearAsteroids": {"kind": "burst", "art": "task_gy_raven.png", "count": 4, "scale": 0.45, "time": 1.4, "spread": 2.0, "dy": 0.7},
+  "EmptyGarbage": {"kind": "burst", "art": "task_fx_leaf.png", "count": 6, "scale": 0.5, "time": 1.2, "spread": 1.2, "dy": 0.6}
+ },
+ "foreignTasks": [
+  {
+   "type": "FixShower",
+   "ship": 4,
+   "console": "Nav/FixShower/0",
+   "room": "Nav"
+  },
+  {
+   "type": "PolishRuby",
+   "ship": 4,
+   "console": "LifeSupp/PolishRuby/0",
+   "room": "LifeSupp"
+  }
+ ]
 }

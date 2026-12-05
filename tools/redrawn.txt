@@ -1,0 +1,4 @@
+# Grafiken, die nach dem Erzeugen neu gezeichnet wurden. Die Generator-Skripte (gen_tasks.C.save) lassen sie stehen;
+# GEN_FORCE=1 ueberschreibt sie trotzdem. Pfade relativ zum Repo, eine Zeile je Datei.
+tools/signature/graveyard/fixshower.png
+tools/signature/graveyard/polishruby.png

@@ -8,14 +8,14 @@ namespace UnknownsHalloween;
 
 internal static class HalloweenAssetCatalog
 {
-    public const string Tag = "v41";
+    public const string Tag = "v42";
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
         ("candy_eject.hwp", 1517058L, "b3e789af533afae4211d747c13f9711efc300164e7242229ab6f21340233bfa1"),
         ("cine_villa.hwp", 89487275L, "85b97f53b858696e7d3ea1b8a90db0f3be25722ab96321c5fdb0426b2b399e6b"),
         ("graveyard_eject.hwp", 5219008L, "1f3fccabc9110d8545d4cda423f7c23055e99f7893b3248c85e1b7e979443893"),
-        ("graveyard_map.hwp", 20573122L, "55087f7cbc73c88efca3831f9858af4bf2b72b7706694d5d62192a7bd9be4591"),
+        ("graveyard_map.hwp", 20620794L, "eec46238b438fdc5df86110d2cb25ab49c737cc3b7de189d422ed67787058d3f"),
         ("hats_hk_angel.hwp", 11162500L, "1ee778c8aa81abdf0fe05bc0fb44279792fe9018d829bf770063d15baf3a2ea1"),
         ("hats_hk_demon.hwp", 8051659L, "8f3b2a145216b0c9a736c14de9befbf0fe7f97e87ad6f06e402bdf9afeaad818"),
         ("hats_hk_freddy.hwp", 5372916L, "ee5484d4589f66e13689ee95f9557d62a817fe9c3592fc7e371403b2b644202d"),
