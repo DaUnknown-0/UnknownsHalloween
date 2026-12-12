@@ -2,6 +2,8 @@
 # Licensed under GPL-3.0-or-later. See LICENSE for details.
 #
 # build_assets_repo.py [tag]: grosse Bilder aus der DLL auslagern (Muster: UnknownsAtlas/tools/build_assets_repo.py).
+# build_assets_repo.py --check: nichts schreiben, nur pruefen, ob Pakete und Katalog noch zu Resources/ passen (Status 1,
+# wenn nicht). Der Testlaeufer (_rework/winter/tools/winterlauf.py) ruft das vor jedem Halloween-Bau.
 #
 # Packt alle Dateien, die Halloween zur Laufzeit aus dem Asset-Repo laedt, zu Paketen (.hwp) in
 # ../UnknownsHalloween-Assets/files/, schreibt dort catalog.json und erzeugt HalloweenAssetCatalog.g.cs (Paketname,
@@ -15,8 +17,13 @@
 #
 # Ausgelagert: alle Kostuem-, Kill- und Spinnenbein-Bilder (Resources/hats), Boden-, Objekt- und Konsolenatlanten
 # (.atx), Minispielbilder, Vorspann und Rauswurfgrafik von Villa und Friedhof. In der DLL bleibt, was vor dem Download
-# gebraucht wird: Rollen-Symbole, Suessigkeiten, Kartenknoepfe und -symbole, Minikarten, map.json und die
-# Rauswurf-Regie (JSON). KEEP unten muss zu den EmbeddedResource-Eintraegen der csproj passen.
+# gebraucht wird: Rollen-Symbole, Kartenknoepfe und -symbole, Minikarten, map.json, die Rauswurf-Regie (JSON) und
+# die kleinen eigenen Klaenge (sfx_*.wav). KEEP unten muss zu den EmbeddedResource-Eintraegen der csproj passen.
+#
+# Seit 12.12. ebenfalls ausgelagert (vorher rund 20 MB in der DLL): die Bilder und Klaenge unter Resources/hw2026
+# (Omen, Spuk, Lobby-Spiele, Treffen, Endbildschirm, Geister, Aufgaben-Skins, Zombie-Modus, Beschwoerung, Ostereier),
+# die Halloween-Musik und die Suessigkeiten. Pakete: hw2026_art, hw2026_music, treats, villa_extras, graveyard_extras.
+# Der Code liest sie ueber HalloweenAssets.Read; fehlt ein Paket noch, zeichnet er wie bisher seine Ersatzbilder.
 
 import fnmatch
 import hashlib
@@ -37,7 +44,12 @@ FOLDERS = {
     "graveyard": ("graveyard.", ["map.json", "button_graveyard.png", "icon_graveyard.png", "graveyard_minimap.png", "task_ui_*.png"]),
     "graveyard_eject": ("", ["*.json"]),
     "candy_eject": ("", ["*.json", "*.wav"]),
+    "treats": ("treats.", []),
 }
+# Resources/hw2026/<ordner>: Ressourcenname "hw2026.<ordner>.<datei>", nichts bleibt eingebettet
+HW2026 = ROOT / "Resources" / "hw2026"
+for _sub in sorted(p.name for p in HW2026.iterdir() if p.is_dir()):
+    FOLDERS["hw2026/" + _sub] = ("hw2026." + _sub + ".", [])
 # Gerenderte Vorspanne (Assets/Cinematics/_common/make_pack.py, Format HWP1): Paketname -> (Namenspraefix, Datei).
 # Eigener Paketname ohne "villa_", damit die Karte nicht auf den grossen Film wartet (HollowmereMap: WhenReady("villa_")).
 CINE_PACKS = {
@@ -63,10 +75,19 @@ def pack_of(folder, name):
         return "graveyard_map"
     if folder == "candy_eject":
         return "candy_eject"
+    if folder == "treats":
+        return "treats"
+    if folder.startswith("hw2026/"):
+        # Karteninhalte heissen wie ihre Karte: HollowmereMap und GraveyardMap warten auf "villa_" bzw. "graveyard_"
+        sub = folder.split("/", 1)[1]
+        if sub.startswith("villa_"): return "villa_extras"
+        if sub.startswith("graveyard_"): return "graveyard_extras"
+        if sub == "music": return "hw2026_music"
+        return "hw2026_art"
     return "graveyard_eject"
 
 
-def write_pack(path, items):
+def pack_bytes(items):
     """HWP1: 'HWP1', uint32 Anzahl, je Eintrag uint16 Namenslaenge, Name (UTF-8), uint64 Offset, uint32 Laenge; dann Daten.
     Gleiche Dateien stehen nur einmal im Paket, ihre Eintraege zeigen auf denselben Offset (26.11.: die Beschwoerungs-
     Szenen haben je Einstellung dieselbe Rueckebene in jedem Bild). Der Leser (HalloweenAssets) braucht dafuer nichts."""
@@ -84,10 +105,40 @@ def write_pack(path, items):
         out += struct.pack("<H", len(nb)) + nb + struct.pack("<QI", at[key], len(data))
     for data in blobs:
         out += data
-    data = bytes(out)
+    return bytes(out)
+
+
+def write_pack(path, items):
+    data = pack_bytes(items)
     if not path.exists() or path.read_bytes() != data:
         path.write_bytes(data)
     return data
+
+
+def check(packs):
+    """--check: nichts schreiben. Status 1, wenn Pakete, catalog.json oder der Katalog der DLL nicht mehr zu Resources/ passen."""
+    bad = []
+    try:
+        cat = json.loads((REPO / "catalog.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"Asset-Pakete: catalog.json nicht lesbar ({e})")
+        return 1
+    have = {e["name"]: e["sha256"] for e in cat.get("files", [])}
+    cs = CS.read_text(encoding="utf-8") if CS.exists() else ""
+    for name in sorted(packs):
+        sha = hashlib.sha256(pack_bytes(packs[name])).hexdigest()
+        file = REPO / "files" / (name + ".hwp")
+        if have.get(name + ".hwp") != sha: bad.append(f"{name}.hwp: Inhalt passt nicht mehr zu Resources/")
+        elif not file.exists() or hashlib.sha256(file.read_bytes()).hexdigest() != sha: bad.append(f"{name}.hwp: Datei fehlt oder weicht ab")
+        elif sha not in cs: bad.append(f"{name}.hwp: fehlt im Katalog der DLL")
+    for name in sorted(set(have) - {n + ".hwp" for n in packs}):
+        bad.append(f"{name}: steht im Katalog, gehoert aber nicht mehr dazu")
+    if bad:
+        print("Asset-Pakete veraltet (python UnknownsHalloween/tools/build_assets_repo.py <naechster Tag>):")
+        for b in bad[:12]: print("  " + b)
+        return 1
+    print(f"Asset-Pakete in Ordnung: Katalog {cat.get('tag')}, {len(packs)} Pakete")
+    return 0
 
 
 def read_pack(path):
@@ -104,7 +155,9 @@ def read_pack(path):
 
 
 def main():
-    tag = sys.argv[1] if len(sys.argv) > 1 else "v1"
+    only_check = "--check" in sys.argv[1:]
+    args = [a for a in sys.argv[1:] if a != "--check"]
+    tag = args[0] if args else "v1"
     packs = {}
     for pack, (prefix, path) in CINE_PACKS.items():
         packs[pack] = [(prefix + n, d) for n, d in read_pack(path)]
@@ -113,6 +166,8 @@ def main():
             if not p.is_file(): continue
             if any(fnmatch.fnmatch(p.name, k) for k in keep + SOURCES): continue
             packs.setdefault(pack_of(folder, p.name), []).append((prefix + p.name, p.read_bytes()))
+    if only_check:
+        return check(packs)
     out = REPO / "files"
     out.mkdir(parents=True, exist_ok=True)
     keep_files = {n + ".hwp" for n in packs}
@@ -151,4 +206,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

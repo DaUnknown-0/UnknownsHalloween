@@ -632,6 +632,7 @@ namespace UnknownsHalloween {
         // ================================================================ pictures
         private static readonly Dictionary<string, Sprite> sprites = new();
         internal static readonly HashSet<string> fromFile = new();
+        private static readonly HashSet<string> provisional = new();
         private static readonly string[] StateNames = { "closed", "open", "glow" };
 
         /// <summary>File name of a cabinet picture, e.g. cabinet_villa_open.png.</summary>
@@ -639,13 +640,17 @@ namespace UnknownsHalloween {
 
         internal static Sprite CabSprite(string style, int state) {
             string file = FileOf(style, state);
-            if (sprites.TryGetValue(file, out var s) && s != null) return s;
+            // a drawing made while the treats package was still loading gives way to the picture once that is there
+            bool stale = provisional.Contains(file) && !TreatFx.TreatPending(file);
+            if (!stale && sprites.TryGetValue(file, out var s) && s != null) return s;
             var tex = TreatFx.LoadTreatTexture(file);
-            if (tex != null) fromFile.Add(file);
+            bool real = tex != null;
+            if (real) fromFile.Add(file);
             else tex = Drawn(style, state).ToTexture("treat_" + file);
             s = UnityEngine.Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, FloorPx / PicH), tex.width / Width);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
             sprites[file] = s;
+            if (!real && TreatFx.TreatPending(file)) provisional.Add(file); else provisional.Remove(file);
             return s;
         }
 
@@ -658,11 +663,13 @@ namespace UnknownsHalloween {
         }
 
         private static Sprite searchIcon;
+        private static bool searchIconProvisional;
         internal static bool SearchIconFromFile;
         internal static Sprite SearchIcon() {
-            if (searchIcon != null) return searchIcon;
+            if (searchIcon != null && !(searchIconProvisional && !TreatFx.TreatPending("cabinet_search_icon.png"))) return searchIcon;
             var tex = TreatFx.LoadTreatTexture("cabinet_search_icon.png");
             SearchIconFromFile = tex != null;
+            searchIconProvisional = tex == null && TreatFx.TreatPending("cabinet_search_icon.png");
             if (tex == null) tex = DrawnSearchIcon().ToTexture("treat_cabinet_search_icon");
             searchIcon = UnityEngine.Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width / (TreatUse.IconWidth * 1.0f));
             searchIcon.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;

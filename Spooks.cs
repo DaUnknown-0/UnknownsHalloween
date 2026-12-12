@@ -154,15 +154,14 @@ namespace UnknownsHalloween {
 
         private static Sprite ghostSprite, spiderSprite, pumpkinSprite, moonSprite;
         private static Sprite[] batSprites;
-        internal static Sprite Ghost() => ghostSprite ??= OmensFx.Load("spook", "spook_ghost.png", DrawGhost);
-        internal static Sprite Spider() => spiderSprite ??= OmensFx.Load("spook", "spook_spider.png", DrawSpider);
-        internal static Sprite Pumpkin() => pumpkinSprite ??= OmensFx.Load("spook", "spook_pumpkin.png", DrawPumpkin);
-        internal static Sprite Moon() => moonSprite ??= OmensFx.Load("spook", "spook_moon.png", DrawMoon);
+        internal static Sprite Ghost() => OmensFx.Kept(ref ghostSprite, "spook", "spook_ghost.png", DrawGhost);
+        internal static Sprite Spider() => OmensFx.Kept(ref spiderSprite, "spook", "spook_spider.png", DrawSpider);
+        internal static Sprite Pumpkin() => OmensFx.Kept(ref pumpkinSprite, "spook", "spook_pumpkin.png", DrawPumpkin);
+        internal static Sprite Moon() => OmensFx.Kept(ref moonSprite, "spook", "spook_moon.png", DrawMoon);
         internal static Sprite Bat(int f) {
             batSprites ??= new Sprite[6];
             int i = ((f % 6) + 6) % 6;
-            if (batSprites[i] == null) batSprites[i] = OmensFx.Load("spook", $"spook_bat_{i + 1}.png", () => DrawBat(i));
-            return batSprites[i];
+            return OmensFx.Kept(ref batSprites[i], "spook", $"spook_bat_{i + 1}.png", () => DrawBat(i));
         }
 
         internal static void Play(Spot s) {

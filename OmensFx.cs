@@ -27,22 +27,31 @@ namespace UnknownsHalloween {
         private const string ResRoot = "UnknownsHalloween.Resources.hw2026.";
 
         // ================================================================ pictures
+        // Since 2026-12-12 the pictures come with the asset packages (HalloweenAssets), not from the DLL.
         internal static byte[] ReadRes(string folder, string file) {
-            try {
-                using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(ResRoot + folder + "." + file);
-                if (stream == null) return null;
-                var data = new byte[stream.Length];
-                int read = 0;
-                while (read < data.Length) {
-                    int n = stream.Read(data, read, data.Length - read);
-                    if (n <= 0) break;
-                    read += n;
-                }
-                return read == data.Length ? data : null;
-            } catch { return null; }
+            try { return HalloweenAssets.Read(ResRoot + folder + "." + file); } catch { return null; }
+        }
+
+        /// <summary>The picture is not there yet but its package may still arrive: do not keep the placeholder.</summary>
+        internal static bool Pending(string folder, string file) {
+            try { return HalloweenAssets.Pending(ResRoot + folder + "." + file); } catch { return false; }
         }
 
         internal static readonly HashSet<string> fromFile = new();
+        private static readonly Dictionary<string, Sprite> provisional = new();
+
+        /// <summary>Load once into <paramref name="slot"/>. While the picture's package is still loading the placeholder is
+        /// handed out but not kept in the slot, so the picture takes over as soon as it is there.</summary>
+        internal static Sprite Kept(ref Sprite slot, string folder, string file, Func<TreatFx.Canvas> draw, bool tiled = false) {
+            if (slot != null) return slot;
+            string key = folder + "/" + file;
+            if (Pending(folder, file)) {
+                if (!provisional.TryGetValue(key, out var p) || p == null) provisional[key] = p = Load(folder, file, draw, tiled);
+                return p;
+            }
+            provisional.Remove(key);
+            return slot = Load(folder, file, draw, tiled);
+        }
 
         /// <summary>A delivered picture as a sprite (1 unit wide), or the runtime drawing.</summary>
         internal static Sprite Load(string folder, string file, Func<TreatFx.Canvas> draw, bool tiled = false) {
@@ -77,19 +86,17 @@ namespace UnknownsHalloween {
         internal static Sprite Icon(Omen o) {
             omenIcons ??= new Sprite[(int)Omen.Count];
             int i = Mathf.Clamp((int)o, 0, (int)Omen.Count - 1);
-            if (omenIcons[i] == null) omenIcons[i] = Load("omens", $"omen_{Omens.Keys[i]}.png", () => DrawIcon((Omen)i));
-            return omenIcons[i];
+            return Kept(ref omenIcons[i], "omens", $"omen_{Omens.Keys[i]}.png", () => DrawIcon((Omen)i));
         }
 
         private static Sprite cardSprite, rainSprite;
         private static Sprite[] ravenSprites;
-        internal static Sprite Card() => cardSprite ??= Load("omens", "omen_card.png", DrawCard);
-        internal static Sprite Rain() => rainSprite ??= Load("omens", "fx_rain.png", DrawRain, true);
+        internal static Sprite Card() => Kept(ref cardSprite, "omens", "omen_card.png", DrawCard);
+        internal static Sprite Rain() => Kept(ref rainSprite, "omens", "fx_rain.png", DrawRain, true);
         internal static Sprite Raven(int frame) {
             ravenSprites ??= new Sprite[6];
             int f = ((frame % 6) + 6) % 6;
-            if (ravenSprites[f] == null) ravenSprites[f] = Load("omens", $"fx_raven_{f + 1}.png", () => DrawRaven(f));
-            return ravenSprites[f];
+            return Kept(ref ravenSprites[f], "omens", $"fx_raven_{f + 1}.png", () => DrawRaven(f));
         }
 
         private static Color C(float r, float g, float b, float a = 1f) => new Color(r, g, b, a);

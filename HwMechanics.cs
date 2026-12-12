@@ -204,25 +204,21 @@ namespace UnknownsHalloween {
         }
     }
 
-    /// <summary>Embedded pictures under Resources/hw2026/&lt;folder&gt;/ with a runtime drawing as fallback.</summary>
+    /// <summary>Pictures under Resources/hw2026/&lt;folder&gt;/ (asset packages) with a runtime drawing as fallback.</summary>
     internal static class HwArt {
         private const string Res = "UnknownsHalloween.Resources.hw2026.";
         private static readonly Dictionary<string, Sprite> cache = new();
         internal static readonly HashSet<string> fromFile = new();
+        private static readonly HashSet<string> provisional = new();
 
+        // Since 2026-12-12 the pictures come with the asset packages (HalloweenAssets), not from the DLL.
         internal static byte[] Read(string folder, string file) {
-            try {
-                using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(Res + folder + "." + file);
-                if (stream == null) return null;
-                var data = new byte[stream.Length];
-                int read = 0;
-                while (read < data.Length) {
-                    int n = stream.Read(data, read, data.Length - read);
-                    if (n <= 0) break;
-                    read += n;
-                }
-                return read == data.Length ? data : null;
-            } catch { return null; }
+            try { return HalloweenAssets.Read(Res + folder + "." + file); } catch { return null; }
+        }
+
+        /// <summary>The picture is not there yet but its package may still arrive: callers do not keep a miss.</summary>
+        internal static bool Pending(string folder, string file) {
+            try { return HalloweenAssets.Pending(Res + folder + "." + file); } catch { return false; }
         }
 
         internal static Texture2D LoadTexture(string folder, string file) {
@@ -242,14 +238,18 @@ namespace UnknownsHalloween {
         /// <summary>A sprite of the delivered picture or, without it, of the drawing. worldWidth = width in units.</summary>
         internal static Sprite Get(string folder, string file, float worldWidth, Vector2 pivot, Func<TreatFx.Canvas> draw) {
             string key = folder + "/" + file + "@" + worldWidth.ToString("F3");
-            if (cache.TryGetValue(key, out var s) && s != null) return s;
+            // a placeholder drawn while the package was still loading gives way to the picture once that is there
+            bool stale = provisional.Contains(key) && !Pending(folder, file);
+            if (!stale && cache.TryGetValue(key, out var s) && s != null) return s;
             var tex = LoadTexture(folder, file);
-            if (tex != null) fromFile.Add(folder + "/" + file);
+            bool real = tex != null;
+            if (real) fromFile.Add(folder + "/" + file);
             else if (draw != null) tex = draw().ToTexture("hw_" + file);
             if (tex == null) return null;
             s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), pivot, tex.width / Mathf.Max(0.01f, worldWidth));
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
             cache[key] = s;
+            if (!real && Pending(folder, file)) provisional.Add(key); else provisional.Remove(key);
             return s;
         }
 

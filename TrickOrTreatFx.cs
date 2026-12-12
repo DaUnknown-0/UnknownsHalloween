@@ -284,13 +284,17 @@ namespace UnknownsHalloween {
         private static Sprite[] kindSprites;
         internal const float CandyWorldSize = 0.42f;
 
+        // Drawings made while the treats package was still loading: build again once the pictures are there.
+        private static bool kindsProvisional;
+        private static bool KindsStale() => kindsProvisional && !TreatPending(KindFile(0));
+
         internal static Texture2D KindTexture(int k) {
-            if (kindTex == null || kindTex[k] == null) BuildKinds();
+            if (kindTex == null || kindTex[k] == null || KindsStale()) BuildKinds();
             return kindTex[k];
         }
 
         internal static Sprite KindSprite(int k) {
-            if (kindSprites == null || kindSprites[k] == null) BuildKinds();
+            if (kindSprites == null || kindSprites[k] == null || KindsStale()) BuildKinds();
             return kindSprites[k];
         }
 
@@ -307,19 +311,14 @@ namespace UnknownsHalloween {
         internal static string KindFile(int k) =>
             "candy_" + new string(TrickOrTreat.KindNames[k].ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray()) + ".png";
 
+        // Since 2026-12-12 the pictures come with the asset package treats (HalloweenAssets), not from the DLL.
         internal static byte[] ReadTreatRes(string file) {
-            try {
-                using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(TreatRes + file);
-                if (stream == null) return null;
-                var data = new byte[stream.Length];
-                int read = 0;
-                while (read < data.Length) {
-                    int n = stream.Read(data, read, data.Length - read);
-                    if (n <= 0) break;
-                    read += n;
-                }
-                return read == data.Length ? data : null;
-            } catch { return null; }
+            try { return HalloweenAssets.Read(TreatRes + file); } catch { return null; }
+        }
+
+        /// <summary>The picture is not there yet but its package may still arrive: do not keep the drawing.</summary>
+        internal static bool TreatPending(string file) {
+            try { return HalloweenAssets.Pending(TreatRes + file); } catch { return false; }
         }
 
         // PNG -> DXT5 with mipmaps and without a CPU copy (same diet as the costume hats).
@@ -349,7 +348,7 @@ namespace UnknownsHalloween {
             if (cardTried) return cardSprite;
             cardTried = true;
             var tex = LoadTreatTexture("candy_card.png");
-            if (tex == null) return null;
+            if (tex == null) { if (TreatPending("candy_card.png")) cardTried = false; return null; }   // the package is still loading
             cardSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
             cardSprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
             return cardSprite;
@@ -360,6 +359,7 @@ namespace UnknownsHalloween {
             if (menuIconTried) return menuIconSprite ?? KindSprite(TrickOrTreat.PoisonKind);
             menuIconTried = true;
             var tex = LoadTreatTexture("candy_menu_icon.png");
+            if (tex == null && TreatPending("candy_menu_icon.png")) menuIconTried = false;               // the package is still loading
             if (tex != null) {
                 menuIconSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
                 menuIconSprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
@@ -369,7 +369,7 @@ namespace UnknownsHalloween {
 
         /// <summary>True when kind k shows the delivered picture (shadow included), false for the runtime drawing.</summary>
         internal static bool KindIsPicture(int k) {
-            if (kindIsPicture == null) BuildKinds();
+            if (kindIsPicture == null || KindsStale()) BuildKinds();
             return kindIsPicture[k];
         }
 
@@ -395,6 +395,7 @@ namespace UnknownsHalloween {
                 kindSprites[k] = s;
             }
             kindIsPicture = isPic;
+            kindsProvisional = !isPic[0] && TreatPending(KindFile(0));
         }
 
         private static void Draw(Canvas c, int k) {
@@ -1006,6 +1007,24 @@ namespace UnknownsHalloween {
         private static readonly System.Text.StringBuilder statusSb = new System.Text.StringBuilder();
         private static float statusNext;
 
+        // Unknown's Cold Case lists its running cookie effects at the same spot ("CookieStatus" on the HUD). With both mods
+        // active the two lists were drawn on top of each other (user 11.12.): this list moves below the other one.
+        private static TextMeshPro cookieList;
+        private static float cookieLook;
+        private static float BelowCookieList() {
+            try {
+                if (cookieList == null) {
+                    if (Time.time < cookieLook) return 0f;
+                    cookieLook = Time.time + 1f;                    // Find skips inactive objects, so look again later
+                    var go = GameObject.Find("CookieStatus");
+                    if (go != null) cookieList = go.GetComponent<TextMeshPro>();
+                    if (cookieList == null) return 0f;
+                }
+                if (!cookieList.gameObject.activeInHierarchy || string.IsNullOrEmpty(cookieList.text)) return 0f;
+                return cookieList.renderedHeight * cookieList.transform.lossyScale.y;
+            } catch { cookieList = null; return 0f; }
+        }
+
         private static void TickStatus(List<ActiveTreat> mine) {
             if (mine == null || mine.Count == 0) { if (statusText != null) statusText.gameObject.SetActive(false); return; }
             if (statusText == null) {
@@ -1018,7 +1037,7 @@ namespace UnknownsHalloween {
             var uiCam = UiCam();
             if (uiCam == null) return;
             var p = uiCam.ViewportToWorldPoint(new Vector3(0.012f, 0.6f, 10f));
-            statusText.transform.position = new Vector3(p.x, p.y, -55f);
+            statusText.transform.position = new Vector3(p.x, p.y - BelowCookieList(), -55f);
             statusText.transform.localScale = Vector3.one * 0.3f;
             statusText.gameObject.SetActive(true);
             if (Time.time < statusNext) return;   // the seconds shown change four times a second at most

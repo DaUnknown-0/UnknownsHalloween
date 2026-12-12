@@ -306,6 +306,40 @@ namespace UnknownsHalloween {
             });
             Add(0.2f, () => { TrickOrTreat.DiagMeeting(); Log($"after a meeting: emergencies {lp.RemainingEmergencies}, state '{TrickOrTreat.DiagState()}'"); });
             Add(1.0f, () => Log($"respawned after the meeting: part {TrickOrTreat.phase}, {TrickOrTreat.candies.Count} candies, deadly {PoisonCount()}"));
+            // both status lists at once: the cookie list of Unknown's Cold Case sits at the same spot, the candy list has
+            // to move below it (they were drawn on top of each other, user 11.12.). Skipped without Cold Case.
+            Add(0.5f, () => {
+                ClearLocal();
+                foreach (var fx in new[] { Treat.Gobstopper, Treat.ReverseGummy, Treat.SugarRush }) TrickOrTreat.DiagEat(fx);
+                string r = "Unknown's Cold Case not loaded";
+                try {
+                    var t = AccessTools.TypeByName("UnknownsColdCase.WinterCookies");
+                    var fxT = AccessTools.TypeByName("UnknownsColdCase.CookieEffect");
+                    if (t != null && fxT != null) {
+                        AccessTools.Field(t, "DiagForceRun").SetValue(null, true);
+                        var eat = AccessTools.Method(t, "DiagEat");
+                        foreach (var name in new[] { "BigBite", "NightOwl", "SugarRush" }) eat.Invoke(null, new[] { Enum.Parse(fxT, name) });
+                        r = "three cookies eaten: " + AccessTools.Method(t, "DiagState").Invoke(null, null);
+                    }
+                } catch (Exception e) { r = "cookies failed: " + (e.InnerException ?? e).Message; }
+                Log($"status lists: candy '{TrickOrTreat.DiagState()}', {r}");
+            });
+            Add(1.5f, () => {
+                string Where(string name) {
+                    var go = GameObject.Find(name);
+                    var tmp = go != null ? go.GetComponent<TMPro.TextMeshPro>() : null;
+                    if (tmp == null) return name + " not shown";
+                    float top = tmp.transform.position.y, h = tmp.renderedHeight * tmp.transform.lossyScale.y;
+                    return FormattableString.Invariant($"{name} top {top:F3} bottom {top - h:F3} ({tmp.text.Split('\n').Length} lines)");
+                }
+                Log("status lists: " + Where("CookieStatus") + "; " + Where("TreatStatus"));
+                Shot("status_both");
+            });
+            Add(0.6f, () => {
+                ClearLocal();
+                // the cookies end like at a meeting, so they do not change the measurements below
+                try { AccessTools.Method(AccessTools.TypeByName("UnknownsColdCase.WinterCookies"), "DiagMeeting")?.Invoke(null, null); } catch { }
+            });
             // a dummy eats the Midnight Bonbon: dead, body on the spot
             PlayerControl victim = null;
             Vector2 victimAt = default;

@@ -8,13 +8,14 @@ namespace UnknownsHalloween;
 
 internal static class HalloweenAssetCatalog
 {
-    public const string Tag = "v42";
+    public const string Tag = "v43";
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
         ("candy_eject.hwp", 1517058L, "b3e789af533afae4211d747c13f9711efc300164e7242229ab6f21340233bfa1"),
         ("cine_villa.hwp", 89487275L, "85b97f53b858696e7d3ea1b8a90db0f3be25722ab96321c5fdb0426b2b399e6b"),
         ("graveyard_eject.hwp", 5219008L, "1f3fccabc9110d8545d4cda423f7c23055e99f7893b3248c85e1b7e979443893"),
+        ("graveyard_extras.hwp", 2798275L, "198257696d3930b8d723cf619e9e1bbd2826f282f0c91d007743a5d2b80e276e"),
         ("graveyard_map.hwp", 20620794L, "eec46238b438fdc5df86110d2cb25ab49c737cc3b7de189d422ed67787058d3f"),
         ("hats_hk_angel.hwp", 11162500L, "1ee778c8aa81abdf0fe05bc0fb44279792fe9018d829bf770063d15baf3a2ea1"),
         ("hats_hk_demon.hwp", 8051659L, "8f3b2a145216b0c9a736c14de9befbf0fe7f97e87ad6f06e402bdf9afeaad818"),
@@ -57,7 +58,11 @@ internal static class HalloweenAssetCatalog
         ("hats_hw_vampire.hwp", 1287087L, "a0b43ae92cf854e035fc8e6d51f48eeccc33c48826d552b07e886bca55d50148"),
         ("hats_hw_weepingangel.hwp", 3150038L, "6f1e216c80bf61496093da11b6cfaebc3e8e7dcdb200b02d52ec39b28c10ba40"),
         ("hats_hw_xenomorph.hwp", 2299820L, "f6e3550cc9ef41cbe4d30eb5652831d04f65249a7795fbe44b375711580bb42d"),
+        ("hw2026_art.hwp", 3969378L, "fb7c018a074682e30a5a45f740d67c82b88d86978d04f8818aa371e543c9c28d"),
+        ("hw2026_music.hwp", 3772636L, "23d36e4680fc375b2d73b417d7b6d79af0d049c6dc433281ab6ef3f6b4a43432"),
+        ("treats.hwp", 685533L, "4d976a27cb312040938a5c64060f3cc5540eaded8a7a2333b28ed24640051757"),
         ("villa_eject.hwp", 3962135L, "bbfcf687e6c3f242c038ef7bc79562cbef0510f440a13228a6586057e76a34ab"),
-        ("villa_map.hwp", 31393846L, "66b5ec47d6cf21f616c81dd7cc894239b6644d418aaf09b555d6102a3f91b0d6"),
+        ("villa_extras.hwp", 8683742L, "16c5affb502e68c06d32d351f1b204cb450375f4795f58d5091fd1758276cef9"),
+        ("villa_map.hwp", 39722659L, "79eddbc2cd216be1c0bf3389362f64c4eedac365767342474e0559cf828e3505"),
     };
 }

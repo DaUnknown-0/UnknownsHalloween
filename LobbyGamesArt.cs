@@ -3,7 +3,7 @@
 
 /*
  * Artwork of the lobby games (Pumpkin Carving, Boo!). The real pictures come from the graphics session as
- * Resources/hw2026/lobby/<file>.png (embedded, logical name UnknownsHalloween.Resources.hw2026.lobby.<file>);
+ * Resources/hw2026/lobby/<file>.png (asset package hw2026_art, name UnknownsHalloween.Resources.hw2026.lobby.<file>);
  * until a file is there, a procedural stand-in of the same size and layout is drawn at runtime:
  *   carve_pumpkin.png       512x512  carving area x 136-376, y 156-396 (24x24 grid, 10 px per cell, y from the top)
  *   carve_lantern.png       160x160  face field x 40-120, y 50-130
@@ -27,6 +27,7 @@ namespace UnknownsHalloween {
 
         private static readonly Dictionary<string, Texture2D> cache = new();
         private static readonly Dictionary<string, Sprite> sprites = new();
+        private static readonly HashSet<string> provisional = new();
 
         internal static Texture2D Pumpkin() => Get("carve_pumpkin.png", PumpkinSize, DrawPumpkin);
         internal static Texture2D Lantern() => Get("carve_lantern.png", LanternSize, DrawLantern);
@@ -37,7 +38,7 @@ namespace UnknownsHalloween {
         /// <summary>A world sprite of the texture, <paramref name="worldWidth"/> units wide, pivot in the centre.</summary>
         internal static Sprite WorldSprite(string key, Texture2D tex, float worldWidth) {
             string k = key + "@" + worldWidth.ToString("F3");
-            if (sprites.TryGetValue(k, out var s) && s != null) return s;
+            if (sprites.TryGetValue(k, out var s) && s != null && s.texture == tex) return s;   // a placeholder gives way to the picture
             s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width / worldWidth);
             s.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
             sprites[k] = s;
@@ -47,26 +48,28 @@ namespace UnknownsHalloween {
         internal static Sprite UiSprite(string key, Texture2D tex) => WorldSprite("ui_" + key, tex, tex.width / 100f);
 
         private static Texture2D Get(string file, int size, Func<float, float, Color> draw) {
-            if (cache.TryGetValue(file, out var t) && t != null) return t;
-            t = LoadEmbedded(file) ?? Draw(file, size, draw);
+            // a placeholder drawn while the package was still loading gives way to the picture once that is there
+            bool stale = provisional.Contains(file) && !HalloweenAssets.Pending(Res + file);
+            if (!stale && cache.TryGetValue(file, out var t) && t != null) return t;
+            t = LoadEmbedded(file);
+            bool real = t != null;
+            if (!real) t = Draw(file, size, draw);
             cache[file] = t;
+            if (!real && HalloweenAssets.Pending(Res + file)) provisional.Add(file); else provisional.Remove(file);
             return t;
         }
 
         private static Texture2D LoadEmbedded(string file) {
             try {
-                using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(Res + file);
-                if (stream == null) return null;
-                var data = new byte[stream.Length];
-                int read = 0;
-                while (read < data.Length) { int n = stream.Read(data, read, data.Length - read); if (n <= 0) break; read += n; }
+                var data = HalloweenAssets.Read(Res + file);          // since 2026-12-12 from the asset packages
+                if (data == null) return null;
                 var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "hwlobby_" + file };
                 if (!ImageConversion.LoadImage(tex, data, false)) { UnityEngine.Object.Destroy(tex); return null; }
                 tex.wrapMode = TextureWrapMode.Clamp;
                 tex.filterMode = FilterMode.Bilinear;
                 tex.Apply(false, true);
                 tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
-                HalloweenPlugin.Logger?.LogInfo($"{LobbyGames.LogPrefix} picture {file} ({tex.width}x{tex.height}) from the resources");
+                HalloweenPlugin.Logger?.LogInfo($"{LobbyGames.LogPrefix} picture {file} ({tex.width}x{tex.height}) from the asset packages");
                 return tex;
             } catch (Exception e) {
                 HalloweenPlugin.Logger?.LogWarning($"{LobbyGames.LogPrefix} picture {file} failed: {e.Message}");
