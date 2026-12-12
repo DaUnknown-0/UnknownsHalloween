@@ -62,6 +62,31 @@ internal static class GraveyardMap
     {
         var d = AtlasMapFile.Read(json, asm, Ns);
         d.World = new GraveyardWorld(d);
+        FixFootprints(d);
         return d;
+    }
+
+    // Kollisionspruefung 15.11.: feste Grundflaechen fuer Konsolen, deren Bild die Atlas-Regel taeuscht. Die acht Hebelpfosten
+    // (unterste Bildzeilen = Kabel am Boden, die Box lag neben dem Pfosten), Kerzenaltar und Grabplan-Tisch (Sockel und Beine
+    // unter dem Pivot), Kohleneimer im Well House, beide Miasma-Gitter (flach im Boden, begehbar).
+    // Atlas kennt das Feld erst seit 15.11.; aelteres Atlas: Feld fehlt, nichts passiert.
+    private static void FixFootprints(AtlasMapDef d)
+    {
+        try
+        {
+            var f = typeof(AtlasMapDef).GetField("ConsoleFootprints");
+            if (f == null) return;
+            var map = f.GetValue(d) as System.Collections.Generic.Dictionary<string, float[]> ?? new();
+            var post = new[] { -0.13f, -0.15f, 0.13f, 0.15f };
+            foreach (var sys in new[] { "Comms", "LifeSupp", "LowerEngine", "Nav", "Security", "Shields", "UpperEngine", "Weapons" })
+                map[sys + "/DivertPowerConsole/1"] = post;
+            map["Shields/ShieldConsole/0"] = new[] { -0.47f, -0.36f, 0.47f, 0.3f };
+            map["AdminTable"] = new[] { -0.84f, -0.43f, 0.84f, 0.6f };
+            map["UpperEngine/FuelEngineConsole/0"] = new[] { -0.47f, -0.18f, 0.4f, 0.3f };
+            map["LifeSupp/NoOxyConsole/0"] = Array.Empty<float>();
+            map["Admin/NoOxyConsole/1"] = Array.Empty<float>();
+            f.SetValue(d, map);
+        }
+        catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"[Halloween/Graveyard] footprint fixes skipped: {e.Message}"); }
     }
 }

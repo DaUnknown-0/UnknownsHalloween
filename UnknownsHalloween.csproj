@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net6.0</TargetFramework>
-        <Version>1.1.6.1</Version>
+        <Version>1.1.6.2</Version>
         <Description>Unknown's Halloween - add-on for Unknown's Collection: four full-body Halloween costume hats (Freddy, Jason, Xenomorph, Ghostface) with idle/walk animation and kill cutscenes, plus the Xenomorph role (neutral killer). Built for AU 2024.11.26 / BepInEx 6.0.0-be.697 / Reactor 2.3.1.</Description>
         <Authors>DaUnknown-0</Authors>
         <LangVersion>latest</LangVersion>
@@ -29,43 +29,11 @@
              tools/build_assets_repo.py. Explicit LogicalName so the lookup never depends on the root-namespace default. -->
         <!-- role icons (hats\hw_xenomorph_icon, hw_banshee_icon) -->
         <EmbeddedResource Include="Resources\hats\hw_xenomorph_icon.png;Resources\hats\hw_banshee_icon.png" LogicalName="UnknownsHalloween.Resources.hats.%(Filename)%(Extension)" />
-        <!-- Trick or Treat artwork (Grafik-Lieferung 2026-10-20, candy_art.py): 13 candy kinds 256 px (floor shadow baked in),
-             the eater's card 640x200 and the menu icon 128 px. Loaded by TreatFx, DXT5 at runtime. -->
-        <EmbeddedResource Include="Resources\treats\*.png" LogicalName="UnknownsHalloween.Resources.treats.%(Filename)%(Extension)" />
-        <!-- Omens and spook moments (Omens.cs, OmensFx.cs, Spooks.cs): omen_<key>.png, omen_card.png, fx_rain.png, fx_raven_1..6.png
-             and spook_*.png. Missing files are drawn at runtime, so new pictures only need to be dropped in and built. -->
-        <EmbeddedResource Include="Resources\hw2026\omens\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.omens.%(Filename)%(Extension)" />
-        <EmbeddedResource Include="Resources\hw2026\spook\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.spook.%(Filename)%(Extension)" />
-        <!-- Lobby games (LobbyGamesArt.cs): carve_pumpkin, carve_lantern, carve_lantern_glow, boo_button, boo_crown. Missing files
-             are drawn at runtime as placeholders of the same size and layout. -->
-        <EmbeddedResource Include="Resources\hw2026\lobby\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.lobby.%(Filename)%(Extension)" />
-        <!-- Scaredy-Cat, Haunted Mirrors, Phantom Parade (HwScaredyCat.cs, HwMirrors.cs, HwPhantomParade.cs, loaded by HwArt):
-             scaredy_icon/_exclaim, mirror_<vanilla|villa|graveyard>/mirror_glass, icon_phantom_parade/phantom_mist_1..8.
-             Missing files are drawn at runtime. -->
-        <EmbeddedResource Include="Resources\hw2026\scaredy\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.scaredy.%(Filename)%(Extension)" />
-        <EmbeddedResource Include="Resources\hw2026\mirror\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.mirror.%(Filename)%(Extension)" />
-        <EmbeddedResource Include="Resources\hw2026\phantom\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.phantom.%(Filename)%(Extension)" />
-        <!-- Zombie Outbreak + Sole Survivor (HalloweenModeArt.cs): infect button, zombie tint tile, exit portal frames, exit arrow.
-             Missing files are painted at runtime. -->
-        <EmbeddedResource Include="Resources\hw2026\zombie\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.zombie.%(Filename)%(Extension)" />
-        <!-- Halloween look (HwLookMeeting.cs, HwLookEndscreen.cs, HwLookGhosts.cs, loaded by HwArt on first use): meeting webs,
-             candles, flames, vote ghost, skip bat; end screen backdrops (3 x 0.4-0.65 MB, decoded only while the end screen
-             stands), leaves and candies; ghost props per costume (loaded on the first death in that costume). -->
-        <EmbeddedResource Include="Resources\hw2026\meeting\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.meeting.%(Filename)%(Extension)" />
-        <EmbeddedResource Include="Resources\hw2026\graveyard_egg\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.graveyard_egg.%(Filename)%(Extension)" />
-        <EmbeddedResource Include="Resources\hw2026\villa_egg\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.villa_egg.%(Filename)%(Extension)" />
-        <!-- 2026-10-28: Beschwoerung in Hollowmere (Wesen von GPT, Klaenge aus tools/gen_summon_audio.py) -->
-        <EmbeddedResource Include="Resources\hw2026\villa_summon\*.png;Resources\hw2026\villa_summon\*.wav" LogicalName="UnknownsHalloween.Resources.hw2026.villa_summon.%(Filename)%(Extension)" />
-        <!-- 05.11.: Dixi-Tuer offen, Buchseiten (Kerzenkreis, Spukgeist) -->
-        <EmbeddedResource Include="Resources\hw2026\villa_extra\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.villa_extra.%(Filename)%(Extension)" />
-        <EmbeddedResource Include="Resources\hw2026\endscreen\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.endscreen.%(Filename)%(Extension)" />
-        <EmbeddedResource Include="Resources\hw2026\ghosts\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.ghosts.%(Filename)%(Extension)" />
-        <!-- Halloween task skins (HwTaskSkins.cs): task_hw_fuel_cauldron/_brew, task_hw_bat_1..4/_poof, task_hw_wrapper_1..6,
-             task_hw_pumpkin_hex_off/_on, task_hw_lantern_off/_on. A missing file leaves that part of the task vanilla. -->
-        <EmbeddedResource Include="Resources\hw2026\tasks\*.png" LogicalName="UnknownsHalloween.Resources.hw2026.tasks.%(Filename)%(Extension)" />
-        <!-- Halloween music (HwMusic.cs): four public-domain classics rendered from the notes by tools/render_classics.py
-             (own synthesizer, no recordings), Ogg Vorbis. Written to BepInEx/cache at runtime for UTS' music manager. -->
-        <EmbeddedResource Include="Resources\hw2026\music\*.ogg" LogicalName="UnknownsHalloween.Resources.hw2026.music.%(Filename)%(Extension)" />
+        <!-- Since 2026-12-12 the pictures and sounds under Resources/hw2026 (omens, spook moments, lobby games, meeting
+             look, end screen, ghost props, task skins, zombie mode, summoning, easter eggs), the Halloween music and
+             the Trick or Treat artwork (Resources/treats) are NOT embedded any more (about 20 MB): they come with the
+             asset packages hw2026_art, hw2026_music, treats, villa_extras and graveyard_extras. The code reads them
+             through HalloweenAssets.Read and draws its placeholders while a package is still missing. -->
         <!-- Hollowmere Manor (Atlas map pack, tools/gen_villa.py): flat names, because Atlas looks them up as
              "<ResourceNamespace>.<file>". Embedded: map button and icon, minimaps, eject direction (JSON) and the two
              eject overlays both maps share; floor/props/consoles (.atx, python ../UnknownsAtlas/tools/pack_textures.py
@@ -87,6 +55,13 @@
         <EmbeddedResource Include="Resources\candy_eject\*.json;Resources\candy_eject\*.wav" LogicalName="UnknownsHalloween.Resources.%(Filename)%(Extension)" />
         <!-- Own sounds (sfx_*.wav, 16 bit, 22050 Hz, played through EjectSynth): sfx_avada.wav for HwGuessSpell. -->
         <EmbeddedResource Include="Resources\sounds\*.wav" LogicalName="UnknownsHalloween.Resources.%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <!-- Test builds only (-p:HwDevTaskArt=true, set by the map test tool): the new minigame art of Hollowmere Manor
+         (Resources/villa/task_hm_*.png) is embedded so a test run sees it without a new asset package. Release builds
+         leave the switch off, the pictures then come with villa_map.hwp (tools/build_assets_repo.py packs them). -->
+    <ItemGroup Condition="'$(HwDevTaskArt)' == 'true'">
+        <EmbeddedResource Include="Resources\villa\task_hm_*.png" LogicalName="UnknownsHalloween.Resources.%(Filename)%(Extension)" />
     </ItemGroup>
 
     <!-- DLL locations: default to the local builds, overridable via -p:TheOtherRolesDll=... / -p:UnknownsCollectionDll=... -->

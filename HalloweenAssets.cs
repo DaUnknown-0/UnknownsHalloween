@@ -3,8 +3,9 @@
 //
 // HalloweenAssets - die grossen Bilder kommen aus dem Asset-Repo statt aus der DLL (Muster: Atlas' AtlasAssetStore).
 //
-// Kostuem-, Kill- und Spinnenbein-Bilder sowie Boden, Objekte, Konsolen, Minispiele, Vorspann und Rauswurf von
-// Hollowmere Manor und Ravenhollow Cemetery liegen in Paketen (.hwp, Liste in HalloweenAssetCatalog.g.cs, erzeugt von
+// Kostuem-, Kill- und Spinnenbein-Bilder, Boden, Objekte, Konsolen, Minispiele, Vorspann und Rauswurf von
+// Hollowmere Manor und Ravenhollow Cemetery und seit 12.12. auch die Bilder unter hw2026 (Omen, Spuk, Lobby-Spiele,
+// Treffen, Endbildschirm ...), die Musik und die Suessigkeiten liegen in Paketen (.hwp, Liste in HalloweenAssetCatalog.g.cs, erzeugt von
 // tools/build_assets_repo.py) im Ordner BepInEx/halloween-assets. Ablauf:
 //   - Start (aus Load, vor PatchAll): Pakete, deren Groesse und Zeitstempel zum zuletzt bestaetigten Stand passen
 //     (verified.txt), gelten sofort als da; damit stehen Kostueme und Karten beim normalen Start ohne Warten bereit.
@@ -199,6 +200,15 @@ internal static class HalloweenAssets
         return Locate(res, out _, out _) != null;
     }
 
+    /// <summary>Die Ressource fehlt noch, kann aber noch kommen: sie ist nirgends zu finden, ein Paket des Katalogs steht
+    /// noch aus und der Store hat nicht aufgegeben. Wer Ersatzbilder zeichnet, merkt sie sich solange nicht.</summary>
+    internal static bool Pending(string res)
+    {
+        if (_unavailable || _gaveUpLogged) return false;
+        if (Exists(res)) return false;
+        lock (Gate) return Entries.Any(e => e.Url == null && e.OkLength == 0);
+    }
+
     internal static IEnumerable<string> PackedNames()
     {
         lock (Gate)
@@ -367,10 +377,15 @@ internal static class HalloweenAssets
             else
             {
                 Log($"{Total - bad.Count}/{Total} packages verified, {bad.Count} missing or changed ({ms} ms), loading from {Source}");
+                // die kleinen Pakete mit Bildern, die schon in Menue und Lobby gebraucht werden, zuerst
+                bad = bad.OrderBy(n => Early(n) ? 0 : 1).ToList();
                 lock (Queue) foreach (var n in bad) if (!Queue.Contains(n)) Queue.Add(n);
             }
         });
     }
+
+    private static bool Early(string name) =>
+        name.StartsWith("hw2026_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("treats", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Ein Paket voll pruefen (Groesse, SHA-256, Inhaltsverzeichnis). Hintergrund.</summary>
     private static bool Check(Entry e)

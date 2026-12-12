@@ -13,7 +13,7 @@
  *                                                          critical sabotage has left, the faster it plays
  * Only the compositions are public domain, so there is no recording in here: every piece is rendered from the notes
  * by our own synthesizer (tools/render_classics.py, on top of Assets/MusicGen/synth.py), Ogg Vorbis 44.1 kHz stereo,
- * embedded as Resources/hw2026/music/*.ogg. UTS decodes files from disk, so they are written once to
+ * delivered as Resources/hw2026/music/*.ogg in the asset package hw2026_music. UTS decodes files from disk, so they are written once to
  * BepInEx/cache/UnknownsHalloween/music (rewritten only when the embedded file differs). They show on every tab of
  * the music manager; which tab plays which piece stays every player's own choice, nothing is switched on by itself.
  *
@@ -57,18 +57,16 @@ namespace UnknownsHalloween {
             if (registered || Time.realtimeSinceStartup < nextTry) return;
             nextTry = Time.realtimeSinceStartup + 3f;
             if (AppDomain.CurrentDomain.GetData(AddTrackKey) is not Action<string, string, string, string, string> add) return;
+            // Since 2026-12-12 the pieces come with the asset package hw2026_music: wait while it may still arrive.
+            if (HalloweenAssets.Pending(ResPrefix + Pieces[0].File)) return;
             registered = true;
             try {
-                var asm = typeof(HwMusic).Assembly;
                 Directory.CreateDirectory(Folder);
                 foreach (var p in Pieces) {
                     string path = Path.Combine(Folder, p.File);
                     try {
-                        using var s = asm.GetManifestResourceStream(ResPrefix + p.File);
-                        if (s == null) { Warn($"{p.File} is not embedded - skipped"); continue; }
-                        var bytes = new byte[s.Length];
-                        int read = 0;
-                        while (read < bytes.Length) { int n = s.Read(bytes, read, bytes.Length - read); if (n <= 0) break; read += n; }
+                        var bytes = HalloweenAssets.Read(ResPrefix + p.File);
+                        if (bytes == null) { Warn($"{p.File} is not in the asset packages - skipped"); continue; }
                         bool same = File.Exists(path) && new FileInfo(path).Length == bytes.Length && File.ReadAllBytes(path).SequenceEqual(bytes);
                         if (!same) {
                             string tmp = path + ".tmp";

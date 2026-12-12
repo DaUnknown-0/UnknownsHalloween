@@ -133,6 +133,12 @@ internal static class HollowmereMap
         d.CustomTasks = CustomTasks();
         d.TaskArt = TaskArt();
         d.TaskText = TaskText();
+        // 11.12.: neue Minispiele (Atlas-Bausteine mit eigenem Kleid, Resources/villa/task_hm_*); ein aelteres Atlas kennt
+        // die Arten nicht, dann bleiben die Eintraege aus CustomTasks oben stehen
+        HollowmereTasksA.Apply(d);
+        HollowmereTasksB.Apply(d);
+        HollowmereTasksC.Apply(d);
+        HollowmereTasksD.Apply(d);
         AddTaskFx(d);
         bool upper = Upper;
         if (upper) WithUpper(d, Large);
