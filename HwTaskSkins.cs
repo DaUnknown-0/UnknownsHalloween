@@ -54,7 +54,7 @@ namespace UnknownsHalloween {
         internal static bool Enabled {
             get {
                 if (DiagOn) return !DiagVanilla;
-                try { return On == null || On.getBool(); } catch { return true; }
+                try { return (On == null || On.getBool()) && HalloweenHandshake.HostHasHalloween(); } catch { return false; }
             }
         }
 

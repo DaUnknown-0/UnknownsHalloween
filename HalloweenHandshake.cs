@@ -147,6 +147,16 @@ namespace UnknownsHalloween {
 
         private static bool De() { try { return UCLocalization.ActiveCode == "german"; } catch { return false; } }
 
+        /// <summary>The host runs this mod (true for the host itself and in freeplay). Without it on the host the
+        /// default-on extras stay off: their options are not the host's.</summary>
+        internal static bool HostHasHalloween() {
+            try {
+                var ac = AmongUsClient.Instance;
+                if (ac == null) return false;
+                return ac.AmHost || FreePlay() || peers.ContainsKey(ac.HostId);
+            } catch { return false; }
+        }
+
         // Features with a gameplay effect: these need the plugin on every client.
         internal static bool AnyFeatureOn() {
             try {

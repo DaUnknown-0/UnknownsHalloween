@@ -52,7 +52,7 @@ namespace UnknownsHalloween {
                 On = CustomOption.Create(2120, Types.General, "Halloween Titles Of The Evening", true, null, true, null, "Halloween Titles");
             } catch (Exception e) { Warn($"options failed: {e.Message}"); }
         }
-        private static bool Counting() { if (Diag) return true; try { return On == null || On.getBool(); } catch { return true; } }
+        private static bool Counting() { if (Diag) return true; try { return (On == null || On.getBool()) && HalloweenHandshake.HostHasHalloween(); } catch { return false; } }
 
         private static bool De() => HwMechanics.De();
 

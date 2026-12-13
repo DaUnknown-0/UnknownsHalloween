@@ -36,7 +36,7 @@ namespace UnknownsHalloween {
         private static bool Enabled() {
             try {
                 if (LocalSwitch != null && !LocalSwitch.Value) return false;
-                return Option == null || Option.getBool();
+                return (Option == null || Option.getBool()) && HalloweenHandshake.HostHasHalloween();
             } catch { return false; }
         }
 
