@@ -124,6 +124,10 @@ namespace UnknownsHalloween {
                         HwScaredyCat.HandleRpc(sub, r); break;
                     case SubPhantomRequest: case SubPhantomStart: case SubPhantomTouch: case SubPhantomDissolve: case SubPhantomEnd:
                         HwPhantomParade.HandleRpc(sub, r); break;
+                    case Cobweb.SubPlace: case Cobweb.SubCaught:
+                        Cobweb.HandleRpc(sub, r); break;
+                    case ColdSpot.SubPlace:
+                        ColdSpot.HandleRpc(sub, r); break;
                     default: Warn($"unknown sub {sub}"); break;
                 }
             } catch (Exception e) { HalloweenPlugin.Logger?.LogError($"{LogPrefix} rpc failed: {e}"); }
@@ -156,7 +160,7 @@ namespace UnknownsHalloween {
 
         // Every client needs the Halloween DLL as soon as one of the three is switched on.
         private static void HandshakePostfix(ref bool __result) {
-            try { if (HwScaredyCat.Enabled() || HwMirrors.Enabled() || HwPhantomParade.Enabled()) __result = true; } catch { }
+            try { if (HwScaredyCat.Enabled() || HwMirrors.Enabled() || HwPhantomParade.Enabled() || Cobweb.Enabled() || ColdSpot.Enabled()) __result = true; } catch { }
         }
 
         // The Scaredy-Cat counts as a modifier for UC's own pickers (no two modifiers on one player).
