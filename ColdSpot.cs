@@ -13,7 +13,7 @@
  * "point" at a killer or a corpse; it can only guess where people will walk. Crew and Impostor ghosts get the same
  * button, a few spots per round, and a meeting melts them all.
  *
- *  - Options (General): 2190 "Ghost Cold Spots" (header, default on), 2191 "Cold Spots Per Ghost" (1/2/3 per round,
+ *  - Options (General): 2190 "Ghost Cold Spots" (header, default off), 2191 "Cold Spots Per Ghost" (1/2/3 per round,
  *    default 2), 2192 "Cold Spot Chill" (Breath Only / Breath + Slow, default Breath Only).
  *  - Network: UC channel 230, module 241 (HwMechanics) Sub 10 place [owner][slot][x float][y float] (the ghost
  *    -> all). Who shivers needs no message: every client sees every living player walk and checks the spots itself.
@@ -42,7 +42,7 @@ namespace UnknownsHalloween {
         internal static void CreateOptions() {
             try {
                 var t = Types.General;
-                On = CustomOption.Create(2190, t, "Ghost Cold Spots", true, null, true, null, "Ghost Cold Spots");
+                On = CustomOption.Create(2190, t, "Ghost Cold Spots", false, null, true, null, "Ghost Cold Spots");
                 PerRound = CustomOption.Create(2191, t, "Cold Spots Per Ghost", PerRoundLabels, On);
                 Chill = CustomOption.Create(2192, t, "Cold Spot Chill", ChillLabels, On);
                 try { PerRound.selection = 1; Chill.selection = 0; } catch { }
