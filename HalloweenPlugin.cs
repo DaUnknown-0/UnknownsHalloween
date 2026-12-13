@@ -40,7 +40,7 @@ public class HalloweenPlugin : BasePlugin
 {
     public const string PluginGuid = "com.daunknown.unknownshalloween";
     public const string PluginName = "Unknown's Halloween";
-    public const string PluginVersion = "1.1.6.4";
+    public const string PluginVersion = "1.1.6.5";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
     private const string AtlasGuid = "com.daunknown0.atlas";
 
@@ -126,6 +126,8 @@ public class HalloweenPlugin : BasePlugin
 
         // PatchAll runs the HarmonyPrepare hooks that set the costumes and the role up
         // (HalloweenCostumes.KillHook.Prepare, Xenomorph.ResetPatch.Prepare).
+        // Every option created from here to the end of Load is this mod's (HostOptionGate).
+        var optionsBefore = HostOptionGate.Snapshot();
         new Harmony(PluginGuid).PatchAll();
         HwDeathCause.Register();
 
@@ -140,6 +142,7 @@ public class HalloweenPlugin : BasePlugin
             try { RegisterGraveyard(); }
             catch (System.Exception ex) { Logger.LogError($"[Halloween] Ravenhollow Cemetery registration failed: {ex}"); }
         }
+        HostOptionGate.AddNewSince(optionsBefore);
         Logger.LogInfo($"[Halloween] {PluginName} {PluginVersion} loaded{(atlas ? "" : " (Unknown's Atlas missing: no Hollowmere Manor)")}.");
     }
 

@@ -40,8 +40,8 @@ namespace UnknownsHalloween {
             try { return o == null || o.getBool(); } catch { return true; }
         }
 
-        internal static bool LookEnabled => DiagOn || On(LookOption);
-        internal static bool GhostsEnabled => DiagOn || On(GhostOption);
+        internal static bool LookEnabled => DiagOn || (On(LookOption) && HalloweenHandshake.HostHasHalloween());
+        internal static bool GhostsEnabled => DiagOn || (On(GhostOption) && HalloweenHandshake.HostHasHalloween());
 
         private static bool booted;
         private static void Boot() {
