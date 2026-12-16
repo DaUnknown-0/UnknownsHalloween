@@ -1082,6 +1082,8 @@ namespace UnknownsHalloween {
                     if (AmHost()) HostSpawn();
                 }
                 float dt = Time.deltaTime;
+                // the shields and Butterfingers sit on TOR's kill check; tiering can drop that detour (HwKillCheckGuard.cs)
+                if (active.Count > 0) HwKillCheckGuard.Watch("the treats");
                 foreach (var kv in active.ToList()) {
                     var p = Helpers.playerById(kv.Key);
                     if (!IsAlive(p)) { if (kv.Value.Count > 0) EndAll(kv.Key, "eater died"); continue; }
