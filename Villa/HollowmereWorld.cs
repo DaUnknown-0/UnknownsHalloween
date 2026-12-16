@@ -945,6 +945,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
             else if (p == "clock") { _diagTasks.Add("clock"); _diagClock = true; }
             else if (p == "candle") _diagTasks.Add("candle");
             else if (p == "angels") _diagTasks.Add("angels");
+            else if (p == "armor") _diagTasks.Add("armor");        // 16.12.: Tyraels Ruestung gegen einen Mordversuch (Summon.cs)
             else if (p == "summon") _diagTasks.Add("summon");      // Buch lesen, blaettern, Kerzen 4-1-3-5-2 (Summon.cs)
             else if (p == "dixi") _diagTasks.Add("dixi");          // 05.11.: verstecken, Kill-Schutz, Tuer, Sperre (Dixi.cs)
             else if (p == "mic") _diagTasks.Add("mic");            // 05.11.: Funk-Kodierung und Mikrofon (RadioMic.cs)
@@ -978,6 +979,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         if (task == "clock") { DiagClock(lp); return; }
         if (task == "candle") { DiagCandle(lp); return; }
         if (task == "angels") { DiagAngels(lp); return; }
+        if (task == "armor") { DiagArmor(lp); return; }
         if (task == "summon") { DiagSummon(lp); return; }
         if (task == "dixi") { DiagDixi(lp); return; }
         if (task == "mic") { DiagMic(lp); return; }

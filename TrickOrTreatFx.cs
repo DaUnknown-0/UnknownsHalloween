@@ -790,7 +790,7 @@ namespace UnknownsHalloween {
         private static SpriteRenderer popupIcon, popupBack;
         private static bool popupPicture;
         private static float popupAt;
-        private const float PopupLife = 6.5f;
+        private const float PopupLife = 8f;      // 6.5 s until 2026-12-16, longer since the card explains the effect
 
         internal static void ShowPopup(byte kind, string kindName, Treat shown, Treat real, bool imp, byte param, string extra) {
             try {
@@ -834,8 +834,9 @@ namespace UnknownsHalloween {
                     tint = Tint(shown);
                 } else body = Line(real, imp, param);
                 if (!string.IsNullOrEmpty(extra)) body = real == Treat.Regurgitate || real == Treat.GuidingMint || real == Treat.SwapSweet ? extra : body + " " + extra;
-                // User 2026-10-21: the card names the candy and the effect, without the line that explains it
-                if (EffectsHidden) {
+                // User 2026-10-21: the card names the candy and the effect, without the line that explains it.
+                // User 2026-12-16: a short description of what the snack did belongs on the card again (CardExplains).
+                if (EffectsHidden && !CardExplains) {
                     string real2 = TrickOrTreat.IsStandIn(shown) ? $" <color=#{Hex(Tint(real))}>({TreatFx.Name(real)})</color>" : "";
                     SetCardText(kindName, $"<color=#{Hex(tint)}>{name}</color>{real2}", "");
                 }
@@ -849,6 +850,9 @@ namespace UnknownsHalloween {
         // User 2026-10-20: the card does not explain the effect. Since 2026-10-21 it names candy and effect (no line
         // text). Kept as a switch so the explaining texts stay available.
         internal static bool EffectsHidden => true;
+        /// <summary>The eater's card carries the line that says what the snack did (since 2026-12-16). The "Saved" card
+        /// still does not say which snack stopped the kill.</summary>
+        internal static bool CardExplains => true;
 
         internal static string PoisonLine(bool de) => de
             ? "Diese Süßigkeit war tödlich. Deine Leiche liegt dort, wo du gegessen hast."
@@ -858,7 +862,7 @@ namespace UnknownsHalloween {
             ShowPopup(TrickOrTreat.PoisonKind, TrickOrTreat.KindNames[TrickOrTreat.PoisonKind], Treat.NothingQ, Treat.NothingQ, false, byte.MaxValue, null);
             if (popupText == null) return;
             bool de = TrickOrTreat.De();
-            SetCardText(TrickOrTreat.KindNames[TrickOrTreat.PoisonKind], $"<color=#B98CFF>{(de ? "Tödlich" : "Deadly")}</color>", EffectsHidden ? "" : PoisonLine(de));
+            SetCardText(TrickOrTreat.KindNames[TrickOrTreat.PoisonKind], $"<color=#B98CFF>{(de ? "Tödlich" : "Deadly")}</color>", EffectsHidden && !CardExplains ? "" : PoisonLine(de));
         }
 
         // ---- a short line in the middle of the screen (an empty cabinet), only on the searcher's client ----

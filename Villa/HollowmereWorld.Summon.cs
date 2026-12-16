@@ -190,6 +190,7 @@ internal sealed partial class HollowmereWorld
         ToastTick();
         BookTick();
         SecretTaskTick();
+        if (ArmorBlessed.Count > 0) HwKillCheckGuard.Watch("the armour");
         if (_poisoned.Count > 0 && AmHost)
         {
             bool meeting = MeetingHud.Instance != null;
@@ -371,6 +372,7 @@ internal sealed partial class HollowmereWorld
         if (kind > 2) return;
         var set = kind == 0 ? ArmorBlessed : kind == 1 ? Graced : PactProtected;
         foreach (var id in ids) set.Add(id);
+        if (kind == 0 && ids.Count > 0) HwKillCheckGuard.Ensure("the armour (blessing)", false);   // jeder Client: er kann der Moerder sein
         var lp = PlayerControl.LocalPlayer;
         if (lp != null && ids.Contains(lp.PlayerId))
             Toast(kind == 0 ? "A blessing armours you until the next meeting." : kind == 1 ? "Castiel's grace will shield you from the next vote." : "The Shadow Pact shields you from one demonic attack until the next meeting.");
@@ -414,13 +416,76 @@ internal sealed partial class HollowmereWorld
         }
     }
 
-    /// <summary>Ruestung aus der Beschwoerung wie TORs Armored: der erste Mordversuch scheitert (Helpers.checkArmored laeuft beim
-    /// Moerder; UTS' Mehrfach-Ruestung haengt sich genauso an).</summary>
+    // ------------------------------------------------------------------ Ruestung (Tyrael fuer Crew und Neutrale, Daemonen fuer Impostor)
+    //
+    // Die Ruestung haelt den ersten Mordversuch auf, wie TORs Armored. Geprueft wird beim Moerder (TOR toetet lokal), darum
+    // kennt jeder Client die Liste (Sub 35) und meldet den Bruch (Sub 36).
+    //
+    // 16.12.2026: In der Runde vom 13.12. hielt die Ruestung zwei Kills nicht auf. Sie hing nur an einem Postfix auf
+    // Helpers.checkArmored. Gemessen im Selbsttest (zwei Laeufe, Freeplay, eine halbe Minute nach Kartenbau): der Postfix
+    // laeuft in der frischen Runde nicht, weder aus TORs checkMuderAttempt heraus noch direkt gerufen; nach einigen tausend
+    // Aufrufen lief er wieder. Umleitungen auf verwalteten TOR-Methoden sind unter Tiered Compilation nicht verlaesslich
+    // (die Laufzeit wechselt die Code-Fassung, die Umleitung sitzt nur auf einer). Seitdem drei Stufen:
+    //   1. Postfix auf Helpers.checkMuderAttempt (ArmorKillCheckPatch), bewacht von HwKillCheckGuard: beim Segen, alle 10 s
+    //      solange jemand geruestet ist, und unmittelbar vor einem Klick auf den Kill-Knopf wird geprobt und bei Ausfall neu gesetzt.
+    //   2. Der alte Postfix auf checkArmored bleibt (er deckt auch TORs Sonderfaelle, etwa den Fehlschuss des Sheriffs).
+    //   3. Laesst sich die Umleitung nicht neu setzen, haelt der Kill-Knopf selbst (Il2Cpp-Methode, kein Tiering) den Kill auf.
+
+    internal static int ArmorPatchSeen;          // Selbsttest: laeuft der Postfix auf checkArmored noch?
+    private static bool _diagOldPathOnly;         // Selbsttest: Stufe 1 und 3 aus, zeigt den Fehler vom 13.12.
+
+    /// <summary>Die Ruestung dieses Spielers bricht (beim Moerder): Liste, Meldung an alle, Schild-Effekt.</summary>
+    private void BreakArmor(PlayerControl target, bool show)
+    {
+        byte pid = target.PlayerId;
+        ArmorBlessed.Remove(pid);
+        SendRitual(SubArmorBroken, w => w.Write(pid));
+        if (show)
+        {
+            try { target.ShowFailedMurder(); } catch { }
+            Toast("A blessing armoured your target. The armour is broken now.");
+        }
+        HalloweenPlugin.Logger.LogInfo($"{LogPrefix} summoning: the armour stopped a kill on {target.Data?.PlayerName}");
+    }
+
+    /// <summary>TORs Zusatzbedingung an der Ruestung: schiesst der Sheriff auf jemanden, den er nicht toeten darf, zaehlt das
+    /// nicht als Mordversuch auf das Ziel (der Sheriff stirbt selbst), die Ruestung bleibt ganz.</summary>
+    private static bool CountsAsAttempt(PlayerControl killer, PlayerControl target)
+    {
+        var sheriff = global::TheOtherRoles.TheOtherRoles.Sheriff.sheriff;
+        if (sheriff == null || killer.PlayerId != sheriff.PlayerId) return true;
+        return (Helpers.isEvil(target) && global::TheOtherRoles.TheOtherRoles.Sheriff.canKillNeutrals) || Helpers.isKiller(target);
+    }
+
+    [HarmonyPatch(typeof(Helpers), nameof(Helpers.checkMuderAttempt))]
+    private static class ArmorKillCheckPatch
+    {
+        // Low: Verstecke und Schilde, die den Kill ohnehin verhindern, kommen zuerst; die Ruestung bricht nur, wenn sie gebraucht wird.
+        [HarmonyPriority(Priority.Low)]
+        private static void Postfix([HarmonyArgument(0)] PlayerControl killer, [HarmonyArgument(1)] PlayerControl target, ref MurderAttemptResult __result)
+        {
+            try
+            {
+                var world = _current;
+                if (world == null || world._ritualRoot == null || world.ArmorBlessed.Count == 0 || _diagOldPathOnly) return;
+                if (__result != MurderAttemptResult.PerformKill && __result != MurderAttemptResult.DelayVampireKill) return;
+                if (killer == null || target == null || killer.PlayerId == target.PlayerId) return;      // Bomber-Probe, Selbsttod
+                if (!world.ArmorBlessed.Contains(target.PlayerId) || !CountsAsAttempt(killer, target)) return;
+                world.BreakArmor(target, killer == PlayerControl.LocalPlayer);
+                __result = MurderAttemptResult.BlankKill;                                               // Abklingzeit laeuft neu, wie bei TORs Armored
+            }
+            catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} armour check failed: {e}"); }
+        }
+    }
+
+    /// <summary>Alter Weg wie TORs Armored (Helpers.checkArmored laeuft beim Moerder; die Mehrfach-Ruestung von Forgotten Fixes
+    /// haengt sich genauso an). Nicht verlaesslich, siehe oben.</summary>
     [HarmonyPatch(typeof(Helpers), nameof(Helpers.checkArmored))]
     private static class ArmorPatch
     {
         private static void Postfix(PlayerControl target, bool breakShield, bool showShield, bool additionalCondition, ref bool __result)
         {
+            ArmorPatchSeen++;
             try
             {
                 var world = _current;
@@ -430,11 +495,42 @@ internal sealed partial class HollowmereWorld
                     byte pid = target.PlayerId;
                     world.ArmorBlessed.Remove(pid);
                     SendRitual(SubArmorBroken, w => w.Write(pid));
+                    HalloweenPlugin.Logger.LogInfo($"{LogPrefix} summoning: the armour stopped a kill on {target.Data?.PlayerName} (armour check)");
                 }
                 if (showShield) target.ShowFailedMurder();
                 __result = true;
             }
             catch { }
+        }
+    }
+
+    // Unmittelbar vor dem Kill ueber den Impostor-Knopf: die Umleitung proben und bei Ausfall neu setzen, dann laeuft TORs
+    // eigener Prefix durch den frischen Wrapper. Nur wenn das Neusetzen scheitert, haelt der Knopf den Kill selbst auf.
+    [HarmonyPatch(typeof(KillButton), nameof(KillButton.DoClick))]
+    private static class ArmorButtonPatch
+    {
+        [HarmonyPriority(Priority.First)]
+        private static void Prefix(KillButton __instance)
+        {
+            try
+            {
+                var world = _current;
+                if (world == null || world._ritualRoot == null || world.ArmorBlessed.Count == 0 || __instance == null || _diagOldPathOnly) return;
+                var lp = PlayerControl.LocalPlayer;
+                var target = __instance.currentTarget;
+                if (lp == null || target == null || __instance.isCoolingDown || target.PlayerId == lp.PlayerId) return;
+                // dieselben Bedingungen wie TORs eigener Prefix: sonst braeche die Ruestung bei einem Klick, den TOR ohnehin verwirft
+                if (!__instance.isActiveAndEnabled || !lp.CanMove || lp.Data == null || lp.Data.IsDead) return;
+                if (!world.ArmorBlessed.Contains(target.PlayerId)) return;
+                HwKillCheckGuard.Ensure("the armour (kill button)", false);
+                if (HwKillCheckGuard.Alive() != false) return;                                           // Stufe 1 uebernimmt
+                if (global::TheOtherRoles.TheOtherRoles.Deputy.handcuffedPlayers.Contains(lp.PlayerId)) return;
+                HalloweenPlugin.Logger.LogWarning($"{LogPrefix} armour: the kill check could not be set again, the kill button holds the kill");
+                world.BreakArmor(target, true);
+                __instance.currentTarget = null;
+                lp.SetKillTimer(GameOptionsManager.Instance.currentNormalGameOptions.KillCooldown);
+            }
+            catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} armour button check failed: {e}"); }
         }
     }
 
@@ -1116,6 +1212,81 @@ internal sealed partial class HollowmereWorld
         }
     }
 
+    // Autotest (UC_HALLOWEEN_DIAG=villalarge,armor): die Ruestung gegen einen Mordversuch, frisch und nachdem beide TOR-Methoden
+    // heiss gelaufen sind (so faellt die Umleitung in einer echten Sitzung aus). Zuletzt der alte Weg allein, als Beleg.
+    private PlayerControl _diagArmorTarget;
+    private float _diagHotUntil;
+    private int _diagHotCalls;
+
+    private void DiagArmor(PlayerControl lp)
+    {
+        void Info(string t) => HalloweenPlugin.Logger.LogInfo($"{LogPrefix} diag armor: {t}");
+        void Fail(string t) => HalloweenPlugin.Logger.LogError($"{LogPrefix} diag: FAIL armor: {t}");
+        MurderAttemptResult Attempt(string label, bool want)
+        {
+            int seenA = ArmorPatchSeen, seenK = HwKillCheckCanary.Seen;
+            var r = Helpers.checkMuderAttempt(lp, _diagArmorTarget);
+            bool left = ArmorBlessed.Contains(_diagArmorTarget.PlayerId);
+            Info($"{label}: result {r} (want {(want ? "BlankKill" : "any")}), armour left {left} (want {(want ? "False" : "any")}), " +
+                 $"postfix runs: checkArmored +{ArmorPatchSeen - seenA}, checkMuderAttempt +{HwKillCheckCanary.Seen - seenK}");
+            if (want && (r != MurderAttemptResult.BlankKill || left)) Fail($"{label}: the armour did not stop the attempt ({r})");
+            return r;
+        }
+        // der alte Postfix, direkt von hier gerufen (ein anderer Aufrufweg als der aus TORs checkMuderAttempt heraus)
+        bool Direct()
+        {
+            int seen = ArmorPatchSeen;
+            try { Helpers.checkArmored(null, false, false); } catch { }
+            return ArmorPatchSeen != seen;
+        }
+        switch (_diagStep)
+        {
+            case 0:
+                _diagArmorTarget = PlayerControl.AllPlayerControls.ToArray().FirstOrDefault(p => p != null && p != lp && p.Data != null && !p.Data.IsDead && !IsImpostor(p));
+                if (_diagArmorTarget == null) { Fail("no living crew dummy"); _diagTask++; _diagStep = 0; return; }
+                Info($"target {_diagArmorTarget.Data.PlayerName}, kill check alive {HwKillCheckGuard.Alive()}, heals so far {HwKillCheckGuard.Heals}");
+                ApplyBlessing(0, new List<byte> { _diagArmorTarget.PlayerId });
+                _diagStep = 1; _diagAt = Time.time + 0.3f; return;
+            case 1:
+                Attempt("1 fresh", true);
+                Info($"1 right after: postfix on checkArmored called directly: alive {Direct()}");
+                _diagHotUntil = Time.time + 6f; _diagHotCalls = 0;
+                _diagStep = 2; return;
+            case 2:
+                // beide Methoden heiss laufen lassen (je Frame 20 Aufrufe ohne Wirkung), danach uebersetzt die Laufzeit sie neu
+                for (int i = 0; i < 20; i++)
+                {
+                    try { Helpers.checkArmored(null, false, false); } catch { }
+                    try { Helpers.checkMuderAttempt(null, lp); } catch { }
+                    _diagHotCalls++;
+                }
+                if (Time.time < _diagHotUntil) return;
+                _diagStep = 3; _diagAt = Time.time + 3f; return;
+            case 3:
+            {
+                int seenA = ArmorPatchSeen;
+                try { Helpers.checkArmored(null, false, false); } catch { }
+                Info($"2 after {_diagHotCalls} calls each: postfix on checkArmored alive {ArmorPatchSeen != seenA}, kill check alive {HwKillCheckGuard.Alive()}");
+                _diagOldPathOnly = true;
+                ArmorBlessed.Add(_diagArmorTarget.PlayerId);
+                var old = Attempt("3 old path alone (the state of 13.12.)", false);
+                Info(old == MurderAttemptResult.BlankKill ? "3 old path still works in this run" : "3 old path alone lets the kill through: this is the bug of 13.12.");
+                _diagOldPathOnly = false;
+                ArmorBlessed.Clear();
+                ApplyBlessing(0, new List<byte> { _diagArmorTarget.PlayerId });      // wie im Spiel: der Segen probt die Umleitung
+                _diagStep = 4; _diagAt = Time.time + 0.3f; return;
+            }
+            case 4:
+                Attempt("4 after the calls, new path", true);
+                Info($"heals now {HwKillCheckGuard.Heals}, kill check alive {HwKillCheckGuard.Alive()}");
+                AtlasMaps.Shot("armor", "after");
+                _diagStep = 5; _diagAt = Time.time + 0.5f; return;
+            default:
+                ArmorBlessed.Clear();
+                _diagTask++; _diagStep = 0; _diagAt = Time.time + 0.5f; return;
+        }
+    }
+
     // Hinweis-Banner oben in der Mitte (28.10. abends, User: "nicht als Leave/Error-Meldung"): eigene, nicht blockierende
     // Canvas, 4 s sichtbar, die letzte halbe Sekunde ausgeblendet
     private GameObject _toastRoot;
@@ -1186,7 +1357,8 @@ internal sealed partial class HollowmereWorld
             }
             case SubArmorBroken:
                 byte armoredPid = reader.ReadByte();
-                w?.ArmorBlessed.Remove(armoredPid);
+                if (w != null && w.ArmorBlessed.Remove(armoredPid) && PlayerControl.LocalPlayer != null && PlayerControl.LocalPlayer.PlayerId == armoredPid)
+                    w.Toast("Your armour stopped an attack. It is broken now.");
                 return true;
             case SubRead:
             {
