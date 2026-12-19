@@ -68,6 +68,7 @@ internal static class HollowmereMap
     {
         bool ok = AtlasMaps.Register(Key, "Hollowmere", Make, HalloweenAssets.ResourceAssembly, ResourceNamespace,
             button: "button_villa.png", icon: "icon_villa.png", contentVersion: HalloweenPlugin.PluginVersion);
+        if (ok) HalloweenLive.Source(Key);
         HalloweenPlugin.Logger.LogInfo($"[Halloween/Villa] {DisplayName} {(ok ? "registered with" : "NOT registered with")} Unknown's Atlas (API {AtlasMaps.ApiVersion})");
     }
 
