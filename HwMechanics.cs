@@ -3,11 +3,12 @@
 // Based on The Other Roles (https://github.com/TheOtherRolesAU/TheOtherRoles), GPL-3.0.
 
 /*
- * Shared plumbing of three Halloween mechanics (2026-10-20, ideas A6, C1, C2):
+ * Shared plumbing of the Halloween mechanics (2026-10-20, ideas A6, C1, C2; Haunted Killers 2026-12-19):
  *
  *   - HwScaredyCat.cs     Scaredy-Cat (crew modifier): sees a body, screams, everybody reads the room.
  *   - HwMirrors.cs        Haunted Mirrors: a few mirrors on the walls show every player as themselves.
  *   - HwPhantomParade.cs  Phantom Parade (impostor sabotage): look-alike phantoms walk the map for a while.
+ *   - HwHauntedKiller.cs  Haunted Killers: the ghost of an earlier victim scares its killer (local only, no RPC).
  *
  * One RPC module byte for all three: 241 on UC's channel 230 (the Banshee is 237, Trick or Treat 238).
  *   Sub 0 scaredy set      host -> all   [playerId]  (255 = taken away)
@@ -142,6 +143,7 @@ namespace UnknownsHalloween {
                 HwScaredyCat.CreateOptions();
                 HwMirrors.CreateOptions();
                 HwPhantomParade.CreateOptions();
+                HwHauntedKiller.CreateOptions();
                 UCRpc.Register(RpcId, HandleModuleRpc);
                 UCFx.RegisterTick(Tick);
                 var h = new Harmony("daunknown.unknownshalloween.mechanics");
@@ -152,7 +154,7 @@ namespace UnknownsHalloween {
                 }
                 Post(typeof(TeslaVersionHandshake), "AnyUCRoleEnabled", nameof(HandshakePostfix));
                 Post(typeof(UCPromotion), "HasAnyModifier", nameof(HasAnyModifierPostfix));
-                Log("registered (Scaredy-Cat, Haunted Mirrors, Phantom Parade).");
+                Log("registered (Scaredy-Cat, Haunted Mirrors, Phantom Parade, Haunted Killers).");
             } catch (Exception e) {
                 HalloweenPlugin.Logger?.LogError($"{LogPrefix} self registration failed: {e}");
             }
@@ -172,6 +174,7 @@ namespace UnknownsHalloween {
             try { HwScaredyCat.Tick(); } catch (Exception e) { Warn($"scaredy tick: {e.Message}"); }
             try { HwMirrors.Tick(); } catch (Exception e) { Warn($"mirror tick: {e.Message}"); }
             try { HwPhantomParade.Tick(); } catch (Exception e) { Warn($"phantom tick: {e.Message}"); }
+            try { HwHauntedKiller.Tick(); } catch (Exception e) { Warn($"haunt tick: {e.Message}"); }
             try { HwMechanicsDiag.Tick(); } catch (Exception e) { Warn($"diag tick: {e.Message}"); }
         }
 
@@ -180,6 +183,7 @@ namespace UnknownsHalloween {
             try { HwScaredyCat.Reset(); } catch (Exception e) { Warn($"scaredy reset: {e.Message}"); }
             try { HwMirrors.Reset(); } catch (Exception e) { Warn($"mirror reset: {e.Message}"); }
             try { HwPhantomParade.Reset(); } catch (Exception e) { Warn($"phantom reset: {e.Message}"); }
+            try { HwHauntedKiller.Reset(); } catch (Exception e) { Warn($"haunt reset: {e.Message}"); }
         }
 
         [HarmonyPatch(typeof(RPCProcedure), nameof(RPCProcedure.resetVariables))]
@@ -204,6 +208,7 @@ namespace UnknownsHalloween {
             public static void Postfix() {
                 try { HwScaredyCat.OnMeeting(); } catch { }
                 try { HwPhantomParade.OnMeeting(); } catch { }
+                try { HwHauntedKiller.OnMeeting(); } catch { }
             }
         }
     }
