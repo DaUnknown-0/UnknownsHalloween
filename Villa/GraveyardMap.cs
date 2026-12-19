@@ -52,6 +52,7 @@ internal static class GraveyardMap
         {
             bool ok = AtlasMaps.Register(Key, "Ravenhollow", () => Make(json, asm), asm, Ns,
                 button: "button_graveyard.png", icon: "icon_graveyard.png", contentVersion: HalloweenPlugin.PluginVersion);
+            if (ok) HalloweenLive.Source(Key);
             HalloweenPlugin.Logger.LogInfo($"[Halloween/Graveyard] {probe.DisplayName} {(ok ? "registered with" : "NOT registered with")} Unknown's Atlas " +
                                            $"({probe.Rooms?.Length ?? 0} rooms)");
         });
