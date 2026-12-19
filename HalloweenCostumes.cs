@@ -1799,7 +1799,7 @@ namespace UnknownsHalloween {
             }
         }
 
-        private static IEnumerator DiagEnterFreeplay() {
+        internal static IEnumerator DiagEnterFreeplay() {
             HalloweenPlugin.Logger?.LogInfo("[Halloween] diag: waiting for the login ...");
             float t0 = Time.time;
             while (true) {

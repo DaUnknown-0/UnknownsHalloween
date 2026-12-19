@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See LICENSE for details.
 
 /*
- * Self test of the three mechanics (only with UC_HALLOWEEN_DIAG = scaredy, mirror, phantom or mechanics = all three).
+ * Self test of the mechanics (only with UC_HALLOWEEN_DIAG = scaredy, mirror, phantom, haunt or mechanics = all of them).
  * Needs a freeplay round that starts on its own (Unknown's Atlas ForceMap). Screenshots go to
  * <game>\UCShots\hw2026\, the log lines start with "[Halloween/Mechanics] diag:". Ends with "diag: all done" and quits.
  *
@@ -10,6 +10,8 @@
  *    dummy dies far away behind walls (no scream), the same body twice (no second scream).
  *  - mirror: the mirrors of the map, the local player in front of one (own colour), morphed into the Xenomorph costume
  *    in black (the reflection keeps the real colour), a dummy next to him (two reflections), the fog.
+ *  - haunt: a remembered kill next to the local player: no ghost in the same round, after a meeting the ghost rises,
+ *    jumps and fades (shots), a second visit gives nothing (once per victim).
  *  - phantom: the graph built twice (same result), the sabotage map with the button, a click on it, phantoms walking
  *    (follow shots next to a real dummy), a touch (mist), the end of the parade.
  */
@@ -18,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using BepInEx.Unity.IL2CPP.Utils;
 using UnityEngine;
 using TheOtherRoles;
 
@@ -25,7 +28,7 @@ namespace UnknownsHalloween {
     internal static class HwMechanicsDiag {
         private static readonly string Mode = Environment.GetEnvironmentVariable("UC_HALLOWEEN_DIAG") ?? "";
         private static bool All => Mode == "mechanics";
-        internal static readonly bool On = Mode == "scaredy" || Mode == "mirror" || Mode == "phantom" || Mode == "mechanics";
+        internal static readonly bool On = Mode == "scaredy" || Mode == "mirror" || Mode == "phantom" || Mode == "haunt" || Mode == "mechanics";
 
         private static List<(float wait, Action act)> steps;
         private static int step;
@@ -55,6 +58,17 @@ namespace UnknownsHalloween {
             } catch (Exception e) { Log($"tick failed: {e.Message}"); }
         }
 
+        // Starts the freeplay itself (like the costume tests), so no Atlas ForceMap is needed.
+        [HarmonyLib.HarmonyPatch(typeof(MainMenuManager), nameof(MainMenuManager.Start))]
+        static class MenuPatch {
+            static bool fired;
+            static void Postfix(MainMenuManager __instance) {
+                if (!On || fired) return;
+                fired = true;
+                __instance.StartCoroutine(HalloweenCostumes.DiagEnterFreeplay());
+            }
+        }
+
         private static void Shot(string name) {
             try { ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png")); Log($"shot {name}"); } catch (Exception e) { Log($"shot {name}: {e.Message}"); }
         }
@@ -75,6 +89,7 @@ namespace UnknownsHalloween {
             if (Mode == "scaredy" || All) Scaredy(lp, home);
             if (Mode == "mirror" || All) Mirror(lp, home);
             if (Mode == "phantom" || All) Phantom(lp, home);
+            if (Mode == "haunt" || All) Haunt(lp, home);
             steps.Add((1.0f, () => {
                 Log($"pictures from files: {HwArt.fromFile.Count} ({string.Join(", ", HwArt.fromFile)})");
                 Log("all done");
@@ -118,6 +133,34 @@ namespace UnknownsHalloween {
             // English text too
             Add(0.1f, () => { HwMechanics.LangOverride = false; Log($"scaredy: english \"{(HwMechanics.RoomName((byte)SystemTypes.Cafeteria))}\" -> {HwMechanics.RoomName(255) ?? "null"}"); HwMechanics.LangOverride = true; });
             Add(4.5f, () => { Log($"scaredy: mark gone after its time"); Shot("scaredy_after"); });
+        }
+
+        // ---------------------------------------------------------------- Haunted Killers
+        private static void Haunt(PlayerControl lp, Vector2 home) {
+            void Add(float w, Action a) => steps.Add((w, a));
+            int before = 0;
+            Vector2 spot = home + new Vector2(2.4f, 0f);
+            Add(0.2f, () => {
+                HwHauntedKiller.DiagForce = true;
+                HwHauntedKiller.Reset();
+                SnapFeet(lp, home);
+                var d = Dummies(lp).FirstOrDefault();
+                HwHauntedKiller.Remember(d != null ? d.PlayerId : (byte)9, spot, d != null ? Palette.PlayerColors[d.Data.DefaultOutfit.ColorId] : Color.green);
+                HwHauntedKiller.DiagUnblock();
+                before = HwHauntedKiller.DiagScares;
+            });
+            Add(0.3f, () => SnapFeet(lp, spot));
+            Add(1.0f, () => Log($"haunt: same round -> scares {HwHauntedKiller.DiagScares - before} (want 0)"));
+            Add(0.2f, () => { SnapFeet(lp, home); HwHauntedKiller.OnMeeting(); HwHauntedKiller.DiagUnblock(); });
+            Add(0.5f, () => SnapFeet(lp, spot));
+            Add(0.2f, () => Shot("haunt_1_rise"));
+            Add(0.35f, () => Shot("haunt_2_jump"));
+            Add(0.3f, () => Shot("haunt_3_face"));
+            Add(0.3f, () => Shot("haunt_4_fade"));
+            Add(0.8f, () => { Log($"haunt: next round -> scares {HwHauntedKiller.DiagScares - before} (want 1)"); Shot("haunt_5_after"); });
+            Add(0.2f, () => { SnapFeet(lp, home); HwHauntedKiller.DiagUnblock(); });
+            Add(0.4f, () => SnapFeet(lp, spot));
+            Add(1.0f, () => { Log($"haunt: second visit -> scares {HwHauntedKiller.DiagScares - before} (want 1)"); HwHauntedKiller.DiagForce = false; });
         }
 
         // ---------------------------------------------------------------- Haunted Mirrors
