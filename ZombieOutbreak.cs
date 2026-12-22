@@ -51,6 +51,8 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 using R = UnknownsHalloween.HalloweenModeRules;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     public static class ZombieOutbreak {
         internal static readonly Color Green = new Color(0.47f, 0.86f, 0.27f);
 
@@ -115,10 +117,10 @@ namespace UnknownsHalloween {
         private static bool corpseLogged;
 
         public static bool IsZombie(PlayerControl p) =>
-            p != null && p.Data != null && (turned.Contains(p.PlayerId) || R.IsImpostor(p));
+            p.Alive() && p.Info().Alive() && (turned.Contains(p.PlayerId) || R.IsImpostor(p));
         public static bool IsBitten(byte id) => bitten.ContainsKey(id);
         private static bool IsHuman(PlayerControl p) => R.IsAlive(p) && !IsZombie(p);
-        private static IEnumerable<PlayerControl> Players() => PlayerControl.AllPlayerControls.ToArray().Where(p => p != null && p.Data != null);
+        private static IEnumerable<PlayerControl> Players() => Engine.Everyone.Where(p => p.Alive() && p.Info().Alive());
         internal static int Humans() => Players().Count(IsHuman);
         internal static int Zombies() => Players().Count(p => R.IsAlive(p) && IsZombie(p));
         internal static float Remaining() => started ? Mathf.Max(0f, endAt - Time.time) : -1f;
@@ -304,10 +306,12 @@ namespace UnknownsHalloween {
                 SendStart(RoundSeconds());
                 return;
             }
-            foreach (var kv in bitten.ToList())
-                if (Time.time >= kv.Value) SendTurned(kv.Key);
+            if (bitten.Count > 0)
+                foreach (var kv in bitten.ToList())
+                    if (Time.time >= kv.Value) SendTurned(kv.Key);
             if (endSent) return;
-            int humans = Humans(), zombies = Zombies();
+            int humans = 0, zombies = 0;
+            foreach (var p in Engine.Everyone) if (R.IsAlive(p)) { if (IsZombie(p)) zombies++; else humans++; }
             if (humans == 0) { endSent = true; R.EndRound((GameOverReason)ZombieWinReason); return; }
             if (zombies == 0 && !R.FreePlay) { endSent = true; R.EndRound((GameOverReason)SurvivorWinReason); return; }
             if (Time.time >= endAt) { endSent = true; R.EndRound((GameOverReason)SurvivorWinReason); }
@@ -377,12 +381,12 @@ namespace UnknownsHalloween {
             foreach (var p in Players()) {
                 if (!R.IsAlive(p) || !IsZombie(p) || TorLookActive(p)) continue;
                 try {
-                    var hp = p.cosmetics != null ? p.cosmetics.hat : null;
-                    bool wearing = hp != null && hp.Hat != null && hp.Hat.ProductId == hat;
+                    var hp = p.cosmetics.Alive() ? p.cosmetics.hat : null;
+                    bool wearing = hp.Alive() && hp.Hat.Alive() && hp.Hat.ProductId == hat;
                     if (wearing) { looked.Add(p.PlayerId); continue; }
                     if (nextLookTry.TryGetValue(p.PlayerId, out float at) && Time.time < at) continue;
                     nextLookTry[p.PlayerId] = Time.time + 0.5f;
-                    p.setLook(p.Data.PlayerName, p.Data.DefaultOutfit.ColorId, hat, "", "", "");
+                    p.setLook(p.Info().PlayerName, p.Info().DefaultOutfit.ColorId, hat, "", "", "");
                     looked.Add(p.PlayerId);
                 } catch { nextLookTry[p.PlayerId] = Time.time + 2f; }
             }
@@ -402,21 +406,21 @@ namespace UnknownsHalloween {
         private static SpriteRenderer tint;
         private static void TickTint() {
             bool want = LocalZombie() && !R.InMeeting() && DiagMode != "zombie:notint";
-            if (!want) { if (tint != null) tint.gameObject.SetActive(false); return; }
+            if (!want) { if (tint.Alive()) tint.SetOn(false); return; }
             var cam = Camera.main;
-            if (cam == null) return;
-            if (tint == null) {
+            if (!cam.Alive()) return;
+            if (!tint.Alive()) {
                 var go = new GameObject("ZombieTint") { layer = PlayerControl.LocalPlayer.gameObject.layer };
                 tint = go.AddComponent<SpriteRenderer>();
-                tint.sprite = HalloweenModeArt.TintOverlay();
+                tint.SetSprite(HalloweenModeArt.TintOverlay());
                 tint.drawMode = SpriteDrawMode.Tiled;
-                tint.color = new Color(1f, 1f, 1f, 0.16f);
+                tint.SetTint(new Color(1f, 1f, 1f, 0.16f));
             }
-            tint.gameObject.SetActive(true);
+            tint.SetOn(true);
             float h = cam.orthographicSize * 2f + 1f, w = h * cam.aspect + 1f;
             tint.size = new Vector2(w, h);
-            var c = cam.transform.position;
-            tint.transform.position = new Vector3(c.x, c.y, -1.2f);
+            var c = cam.Pos();
+            tint.SetPos(new Vector3(c.x, c.y, -1.2f));
         }
 
         private static TheOtherRoles.Objects.CustomButton infectButton;
@@ -457,11 +461,11 @@ namespace UnknownsHalloween {
                     TickTint();
 
                     // the vanilla kill and sabotage buttons belong to no one here
-                    if (__instance.KillButton != null && __instance.KillButton.gameObject.activeSelf) __instance.KillButton.ToggleVisible(false);
-                    if (__instance.SabotageButton != null && __instance.SabotageButton.gameObject.activeSelf) __instance.SabotageButton.ToggleVisible(false);
+                    if (__instance.KillButton.Alive() && __instance.KillButton.IsOn()) __instance.KillButton.ToggleVisible(false);
+                    if (__instance.SabotageButton.Alive() && __instance.SabotageButton.IsOn()) __instance.SabotageButton.ToggleVisible(false);
 
                     foreach (var p in Players()) {
-                        if (!IsZombie(p) || p.cosmetics == null || p.cosmetics.nameText == null) continue;
+                        if (!IsZombie(p) || !p.cosmetics.Alive() || !p.cosmetics.nameText.Alive()) continue;
                         if (p.cosmetics.nameText.color != Green) p.cosmetics.nameText.color = Green;
                     }
 
@@ -469,7 +473,7 @@ namespace UnknownsHalloween {
                         if (infectButton != null) infectButton.MaxTimer = Cooldown();
                         var untargetable = Players().Where(p => IsZombie(p) || bitten.ContainsKey(p.PlayerId)).ToList();
                         currentTarget = PlayerControlFixedUpdatePatch.setTarget(false, false, untargetable);
-                        if (currentTarget != null) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Green);
+                        if (currentTarget.Alive()) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Green);
                     } else currentTarget = null;
 
                     R.HudLine(started && !SoleSurvivor.Active ? string.Format(Tr("line"), R.Clock(Remaining()), Humans(), Zombies()) : "");
@@ -508,7 +512,7 @@ namespace UnknownsHalloween {
         static class SpeedPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!Active || __instance == null || !__instance.AmOwner || __instance.body == null) return;
+                    if (!Active || !__instance.Alive() || !__instance.Mine() || !__instance.body.Alive()) return;
                     if (!IsZombie(__instance.myPlayer)) return;
                     __instance.body.velocity *= SpeedFactor();
                 } catch { }

@@ -24,6 +24,8 @@ using UnityEngine;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HalloweenModeRules {
         internal const byte RpcId = 240;   // module byte on UCRpc.CallId 230 (see ID-Registry.md)
         internal const string LogPrefix = "[HalloweenModes]";
@@ -31,17 +33,17 @@ namespace UnknownsHalloween {
         internal static void Log(string s) => HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} {s}");
         internal static void Warn(string s) => HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} {s}");
 
-        internal static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        internal static bool FreePlay => AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
-        internal static bool IsAlive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        internal static bool IsImpostor(PlayerControl p) => p != null && p.Data != null && p.Data.Role != null && p.Data.Role.IsImpostor;
-        internal static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        internal static bool AmHost => Engine.AmHost;
+        internal static bool FreePlay => AmongUsClient.Instance.Alive() && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
+        internal static bool IsAlive(PlayerControl p) => HwMechanics.IsAlive(p);
+        internal static bool IsImpostor(PlayerControl p) => p.Alive() && p.Info().Alive() && p.Info().Role.Alive() && p.Info().Role.IsImpostor;
+        internal static bool InMeeting() => MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
 
         /// A round is running (freeplay stays in "Joined" for the whole round).
         internal static bool InRound() {
             try {
                 var ac = AmongUsClient.Instance;
-                return ac != null && ShipStatus.Instance != null && PlayerControl.LocalPlayer != null
+                return ac.Alive() && ShipStatus.Instance.Alive() && PlayerControl.LocalPlayer.Alive()
                     && (ac.GameState == InnerNet.InnerNetClient.GameStates.Started || ac.NetworkMode == NetworkModes.FreePlay);
             } catch { return false; }
         }
@@ -94,7 +96,7 @@ namespace UnknownsHalloween {
         internal static void TickFreeplayEnd() {
             if (freeplayEndAt < 0f || Time.realtimeSinceStartup < freeplayEndAt) return;
             freeplayEndAt = -1f;
-            if (ShipStatus.Instance == null) return;
+            if (!ShipStatus.Instance.Alive()) return;
             try {
                 Log($"freeplay: playing the end locally ({(int)freeplayReason})");
                 AmongUsClient.Instance.OnGameEnd(new EndGameResult(freeplayReason, false));
@@ -136,24 +138,26 @@ namespace UnknownsHalloween {
         // ---------------------------------------------------------------- HUD line (both modes)
 
         private static TMPro.TextMeshPro hudText;
+        private static string hudShown;
         internal static void HudLine(string text) {
             try {
-                var hud = HudManager.Instance;
-                if (hud == null) return;
-                if (string.IsNullOrEmpty(text)) { if (hudText != null) hudText.gameObject.SetActive(false); return; }
-                if (hudText == null) {
-                    if (hud.KillButton == null || hud.KillButton.cooldownTimerText == null) return;
+                var hud = Engine.Hud;
+                if (!hud.Alive()) return;
+                if (string.IsNullOrEmpty(text)) { if (hudText.Alive()) hudText.SetOn(false); return; }
+                if (!hudText.Alive()) {
+                    hudShown = null;
+                    if (!hud.KillButton.Alive() || !hud.KillButton.cooldownTimerText.Alive()) return;
                     var src = hud.KillButton.cooldownTimerText;
                     hudText = UnityEngine.Object.Instantiate(src, hud.transform).GetComponent<TMPro.TextMeshPro>();
-                    if (hudText == null) return;
+                    if (!hudText.Alive()) return;
                     hudText.name = "HalloweenModeLine";
                     hudText.enableWordWrapping = false;
                     hudText.alignment = TMPro.TextAlignmentOptions.Center;
-                    hudText.transform.localScale = Vector3.one * 0.45f;
-                    hudText.transform.localPosition = new Vector3(0.9f, 2.2f, -50f);   // under the task bar, right of the task list
+                    hudText.transform.SetScale(Vector3.one * 0.45f);
+                    hudText.transform.SetLocalPos(new Vector3(0.9f, 2.2f, -50f));   // under the task bar, right of the task list
                 }
-                hudText.gameObject.SetActive(true);
-                if (hudText.text != text) hudText.text = text;
+                hudText.SetOn(true);
+                if (hudShown != text) { hudShown = text; hudText.text = text; }      // nobody else writes this text
             } catch { }
         }
 
@@ -199,11 +203,11 @@ namespace UnknownsHalloween {
         static class EmergencyBlockPatch {
             public static void Postfix(EmergencyMinigame __instance) {
                 try {
-                    if (!Locked || __instance == null) return;
+                    if (!Locked || !__instance.Alive()) return;
                     __instance.StatusText.text = German() ? "Keine Meetings in diesem Modus." : "No meetings in this mode.";
                     __instance.NumberText.text = string.Empty;
-                    __instance.ClosedLid.gameObject.SetActive(true);
-                    __instance.OpenLid.gameObject.SetActive(false);
+                    __instance.ClosedLid.SetOn(true);
+                    __instance.OpenLid.SetOn(false);
                     __instance.ButtonActive = false;
                 } catch { }
             }
@@ -224,7 +228,7 @@ namespace UnknownsHalloween {
             public static void Postfix(Vent __instance, [HarmonyArgument(0)] NetworkedPlayerInfo pc, ref float __result,
                                        [HarmonyArgument(1)] ref bool canUse, [HarmonyArgument(2)] ref bool couldUse) {
                 try {
-                    if (!Locked || pc == null || pc.Object == null) return;
+                    if (!Locked || !pc.Alive() || !pc.Object.Alive()) return;
                     bool allow = SoleSurvivor.Active ? false : ZombieOutbreak.MayVent(pc.Object);
                     if (allow) { AllowVent(__instance, pc, ref __result, ref canUse, ref couldUse); return; }
                     if (pc.Object.inVent) return;   // never trap somebody inside
@@ -238,11 +242,11 @@ namespace UnknownsHalloween {
         /// these rules lives in a postfix on TOR's managed Helpers.roleCanUseVents, which tiered compilation can drop
         /// silently; this Il2Cpp Vent.CanUse postfix computes the same answer itself (audit N-7, TOR's VentCanUsePatch).</summary>
         internal static void AllowVent(Vent v, NetworkedPlayerInfo pc, ref float result, ref bool canUse, ref bool couldUse) {
-            if (couldUse || v == null || pc == null || pc.IsDead || pc.Object == null) return;
+            if (couldUse || !v.Alive() || !pc.Alive() || pc.IsDead || !pc.Object.Alive()) return;
             if (v.name.StartsWith("JackInTheBoxVent_")) return;
             var o = pc.Object;
             couldUse = o.CanMove || o.inVent;
-            Vector3 center = o.Collider.bounds.center, at = v.transform.position;
+            Vector3 center = o.Collider.bounds.center, at = v.Pos();
             float d = Vector2.Distance(center, at);
             canUse = couldUse && d <= v.UsableDistance && !PhysicsHelpers.AnythingBetween(o.Collider, center, at, Constants.ShipOnlyMask, false);
             result = d;
@@ -255,7 +259,7 @@ namespace UnknownsHalloween {
             public static void Postfix([HarmonyArgument(0)] NetworkedPlayerInfo pc, ref float __result,
                                        [HarmonyArgument(1)] ref bool canUse, [HarmonyArgument(2)] ref bool couldUse) {
                 try {
-                    if (!SoleSurvivor.Active || pc == null || !pc.IsDead) return;
+                    if (!SoleSurvivor.Active || !pc.Alive() || !pc.IsDead) return;
                     canUse = couldUse = false;
                     __result = float.MaxValue;
                 } catch { }

@@ -26,6 +26,8 @@ using TheOtherRoles;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwHauntedKiller {
         private const string Folder = "haunt";
 
@@ -40,7 +42,7 @@ namespace UnknownsHalloween {
                 On = CustomOption.Create(2074, g, "Haunted Killers", false, null, true, null, "Haunted Killers");
                 Range = CustomOption.Create(2075, g, "Haunt Range", RangeLabels, On);
                 Sound = CustomOption.Create(2076, g, "Haunt Sound", true, On);
-                try { Range.selection = 1; } catch { }        // 1.5 m
+                HwMechanics.DefaultTo(Range, 1);        // 1.5 m
             } catch (Exception e) { HalloweenPlugin.Logger?.LogError($"[HauntedKillers] options failed: {e}"); }
         }
 
@@ -107,11 +109,11 @@ namespace UnknownsHalloween {
         internal static void Tick() {
             if (scare != null) { Animate(); return; }
             if (kills.Count == 0 || !Enabled()) return;
-            if (!HwMechanics.InRound() || HwMechanics.InMeeting() || IntroCutscene.Instance != null) { blockedUntil = Time.time + RoundGrace; return; }
+            if (!HwMechanics.InRound() || HwMechanics.InMeeting() || IntroCutscene.Instance.Alive()) { blockedUntil = Time.time + RoundGrace; return; }
             if (Time.time < blockedUntil || Time.time < nextScare) return;
             var lp = PlayerControl.LocalPlayer;
-            if (!HwMechanics.IsAlive(lp) || lp.inVent || Minigame.Instance != null || !lp.CanMove) return;
-            Vector2 at = lp.GetTruePosition();
+            if (!HwMechanics.IsAlive(lp) || lp.inVent || Minigame.Instance.Alive() || !lp.CanMove) return;
+            Vector2 at = lp.TruePos();
             float reach = RangeFor();
             for (int i = 0; i < kills.Count; i++) {
                 var k = kills[i];
@@ -139,11 +141,11 @@ namespace UnknownsHalloween {
         private static void Start(Kill k) {
             try {
                 var sprite = GhostSprite();
-                if (sprite == null) return;
+                if (!sprite.Alive()) return;
                 var go = new GameObject("Hw_HauntGhost");
-                go.layer = PlayerControl.LocalPlayer != null ? PlayerControl.LocalPlayer.gameObject.layer : 8;
+                go.layer = PlayerControl.LocalPlayer.Alive() ? PlayerControl.LocalPlayer.gameObject.layer : 8;
                 var sr = go.AddComponent<SpriteRenderer>();
-                sr.sprite = sprite;
+                sr.SetSprite(sprite);
                 sr.sortingOrder = 5000;
                 scare = new Scare { Go = go, Sr = sr, Spot = k.Spot, Body = Color.Lerp(k.Body, Color.white, 0.45f), Started = Time.time };
                 DiagScares++;
@@ -154,12 +156,12 @@ namespace UnknownsHalloween {
 
         private static void Animate() {
             var s = scare;
-            if (s == null || s.Go == null) { Stop(); return; }
+            if (s == null || !s.Go.Alive()) { Stop(); return; }
             if (HwMechanics.InMeeting()) { Stop(); return; }
             float t = Time.time - s.Started;
             var cam = Camera.main;
-            Vector2 center = cam != null ? (Vector2)cam.transform.position : s.Spot;
-            float screenH = cam != null ? cam.orthographicSize * 2f : 6f;
+            Vector2 center = cam.Alive() ? (Vector2)cam.Pos() : s.Spot;
+            float screenH = cam.Alive() ? cam.orthographicSize * 2f : 6f;
             Vector2 pos; float scale, alpha;
             if (t < Rise) {
                 float p = t / Rise;
@@ -181,15 +183,15 @@ namespace UnknownsHalloween {
             } else { Stop(); return; }
             // a little sway, the ghost is not solid
             pos += new Vector2(Mathf.Sin(t * 9f) * 0.03f * scale, 0f);
-            s.Go.transform.position = new Vector3(pos.x, pos.y, -40f);
-            s.Go.transform.localScale = new Vector3(scale, scale, 1f);
+            s.Go.SetPos(new Vector3(pos.x, pos.y, -40f));
+            s.Go.SetScale(new Vector3(scale, scale, 1f));
             var c = s.Body; c.a = alpha;
-            s.Sr.color = c;
+            s.Sr.SetTint(c);
         }
 
         private static void OnJump() {
             if (!HalloweenPlugin.Calm) {
-                try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam != null) HudManager.Instance.PlayerCam.ShakeScreen(0.5f, 0.6f); } catch { }
+                try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam.Alive()) HudManager.Instance.PlayerCam.ShakeScreen(0.5f, 0.6f); } catch { }
             }
             if (SoundOn()) TreatFx.Play(Wail(), 0.9f, 0f);
         }
@@ -199,14 +201,14 @@ namespace UnknownsHalloween {
         }
 
         private static void Stop() {
-            if (scare != null && scare.Go != null) { try { UnityEngine.Object.Destroy(scare.Go); } catch { } }
+            if (scare != null && scare.Go.Alive()) { try { UnityEngine.Object.Destroy(scare.Go); } catch { } }
             scare = null;
         }
 
         // ---- sound: a rising shriek over a ghostly hiss (synthesised, no asset) ----
         private static AudioClip wail;
         private static AudioClip Wail() {
-            if (wail != null) return wail;
+            if (wail.Alive()) return wail;
             var noise = new System.Random(18);
             double ph = 0, ph2 = 0;
             float lp = 0f;

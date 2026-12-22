@@ -18,6 +18,8 @@ using UnknownsAtlas;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     private (string Key, float X0, float X1, float DownTrigger, float DownArrive, float UpTrigger, float UpArrive, float TopX0, float TopX1)[] _stairs =
@@ -42,15 +44,15 @@ internal sealed partial class HollowmereWorld
     {
         if (_stairs.Length == 0) return;
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null) return;
+        if (!lp.Alive() || !lp.Info().Alive()) return;
         DiagWalkStep(lp);
-        if (MeetingHud.Instance != null || ExileController.Instance != null || _passing || lp.inVent || lp.walkingToVent
-            || Minigame.Instance != null)
+        if (MeetingHud.Instance.Alive() || ExileController.Instance.Alive() || _passing || lp.inVent || lp.walkingToVent
+            || Minigame.Instance.Alive())
         {
             _stairHasPrev = false;
             return;
         }
-        var pos = lp.GetTruePosition();
+        var pos = lp.TruePos();
         if (!_stairHasPrev) { _stairPrev = pos; _stairHasPrev = true; return; }
         var prev = _stairPrev;
         _stairPrev = pos;
@@ -79,11 +81,11 @@ internal sealed partial class HollowmereWorld
         try
         {
             // RpcSnapTo setzt die Transform-Lage; GetTruePosition liegt um den Kollider-Versatz darunter
-            var off = lp.GetTruePosition() - (Vector2)lp.transform.position;
+            var off = lp.TruePos() - (Vector2)lp.Pos();
             lp.NetTransform.RpcSnapTo(dest - off);
         }
         catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} stairs: snap failed: {e.Message}"); return; }
-        try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam != null) HudManager.Instance.PlayerCam.SnapToTarget(); } catch { }
+        try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam.Alive()) HudManager.Instance.PlayerCam.SnapToTarget(); } catch { }
         _stairPrev = dest;
         _stairWaitUntil = Time.time + 0.35f;
         _diagWalk = 0;                      // Autotest: am anderen Ende stehen bleiben

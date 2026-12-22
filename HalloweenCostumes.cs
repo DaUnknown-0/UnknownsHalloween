@@ -54,6 +54,8 @@ using UnityEngine;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     public static class HalloweenCostumes {
         private const string Res = "UnknownsHalloween.Resources.hats.";
         private const float HatFps = 10f;
@@ -771,7 +773,7 @@ namespace UnknownsHalloween {
                     todo.RemoveAt(best);
                     float t1 = Time.realtimeSinceStartup;
                     var sp = LoadHatSprite(job.Path, false);
-                    if (sp != null && job.Index < job.Arr.Length) job.Arr[job.Index] = sp;
+                    if (sp.Alive() && job.Index < job.Arr.Length) job.Arr[job.Index] = sp;
                     mainMs += (Time.realtimeSinceStartup - t1) * 1000f;
                     uploaded++;
                 } while (todo.Count > 0 && (Time.realtimeSinceStartup - t0) * 1000f < BudgetMs);
@@ -789,18 +791,56 @@ namespace UnknownsHalloween {
         // therefore a second sprite per frame: a white mask whose alpha is the highlight strength.
         // It sits as a child renderer right in front of the hat's front layer, with the same
         // material, flip and mask settings, tinted in the body colour of whoever wears the hat.
-        private static readonly Dictionary<int, SpriteRenderer> accents = new();
-
         private const string AccentName = "HalloweenAccent";
 
-        private static void HideAccent(HatParent hat) {
-            if (accents.Count == 0 || hat == null) return;
-            if (accents.TryGetValue(hat.GetInstanceID(), out var sr) && sr != null) { if (sr.enabled) sr.enabled = false; return; }
-            // not (or no longer) in the map: an accent object left on the hat must not keep showing an old mask
-            var front = hat.FrontLayer;
-            if (front == null || front.transform.childCount == 0) return;
-            var left = FindAccent(front);
-            if (left != null && left.enabled) left.enabled = false;
+        /// <summary>What the hat update keeps per HatParent (the hat objects of the wardrobe count too).</summary>
+        private sealed class Worn {
+            public HatParent Hat;
+            public SpriteRenderer Front, Back, Accent;
+            public PlayerControl Pc; public float Recheck = -1f;     // wearer; shop previews and the lobby dummy have none (always idle)
+            public IntPtr Plain = NotPlain; public int PlainStamp;    // a hat that is none of ours and has nothing left to put back
+            // last values written to the accent layer
+            public bool Looked, Mirrored, Flip; public int Mask, SortId, Order, Layer; public Color Tint;
+        }
+        private static readonly IntPtr NotPlain = new IntPtr(-1);
+        private static readonly Dictionary<int, Worn> wornHats = new();
+        private static int wornLimit = 256;
+
+        private static Worn WornOf(HatParent hat) {
+            int id = hat.Id();
+            if (wornHats.TryGetValue(id, out var w)) return w;
+            if (wornHats.Count > wornLimit) {
+                foreach (var dead in wornHats.Where(kv => !kv.Value.Hat.Alive()).Select(kv => kv.Key).ToList()) wornHats.Remove(dead);
+                wornLimit = Mathf.Max(256, wornHats.Count * 2);
+            }
+            return wornHats[id] = new Worn { Hat = hat, Front = hat.FrontLayer, Back = hat.BackLayer };
+        }
+
+        // HatParent.Hat without the call and without a wrapper object: the pointer is all the caches need.
+        private static readonly int hatField = Native.Offset<HatParent>("<Hat>k__BackingField");
+        private static unsafe IntPtr HatPtr(HatParent hat) =>
+            hatField != 0 ? *(IntPtr*)(hat.Pointer + hatField) : hat.Hat?.Pointer ?? IntPtr.Zero;
+
+        // The costume behind a HatData (null for any other hat); starts over when a costume registers.
+        private static readonly Dictionary<IntPtr, Costume> costumeOfHat = new();
+        private static int costumeStamp;
+        private static Costume CostumeOf(HatParent hat, IntPtr p) {
+            if (p == IntPtr.Zero) return null;
+            if (costumeStamp != ByHatName.Count || costumeOfHat.Count > 4096) { costumeOfHat.Clear(); costumeStamp = ByHatName.Count; }
+            if (costumeOfHat.TryGetValue(p, out var c)) return c;
+            string name = HatNameOf(hat.Hat);
+            if (name != null) ByHatName.TryGetValue(name, out c);
+            return costumeOfHat[p] = c;
+        }
+
+        private static void HideAccent(Worn w) {
+            if (w.Accent.Alive()) { w.Accent.SetEnabled(false); return; }
+            // not (or no longer) known here: an accent object left on the hat must not keep showing an old mask
+            if (w.Looked || !w.Front.Alive()) return;
+            w.Looked = true;
+            if (w.Front.transform.Kids() == 0) return;
+            var left = FindAccent(w.Front);
+            if (left != null) { left.SetEnabled(false); w.Accent = left; w.Mirrored = false; }
         }
 
         // 2026-10-30 (User screenshot: Predator with the pink Thing tentacles and the Angel Ghost halo on top): the map used
@@ -820,11 +860,10 @@ namespace UnknownsHalloween {
             return found;
         }
 
-        private static void ShowAccent(HatParent hat, SpriteRenderer front, Sprite sprite) {
-            int id = hat.GetInstanceID();
-            if (!accents.TryGetValue(id, out var sr) || sr == null) {
-                if (accents.Count > 256)
-                    foreach (var dead in accents.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList()) accents.Remove(dead);
+        private static void ShowAccent(Worn w, Sprite sprite) {
+            var front = w.Front;
+            var sr = w.Accent;
+            if (!sr.Alive()) {
                 sr = FindAccent(front);
                 if (sr == null) {
                     var go = new GameObject(AccentName) { layer = front.gameObject.layer };
@@ -832,28 +871,43 @@ namespace UnknownsHalloween {
                     go.transform.localPosition = new Vector3(0f, 0f, -0.0002f);
                     sr = go.AddComponent<SpriteRenderer>();
                 }
-                accents[id] = sr;
+                w.Accent = sr;
+                w.Mirrored = false;
             }
-            if (sr.sprite != sprite) sr.sprite = sprite;
-            if (sr.sharedMaterial != front.sharedMaterial) sr.sharedMaterial = front.sharedMaterial;
-            sr.flipX = front.flipX;
-            sr.maskInteraction = front.maskInteraction;
-            sr.sortingLayerID = front.sortingLayerID;
-            sr.sortingOrder = front.sortingOrder;
-            if (sr.gameObject.layer != front.gameObject.layer) sr.gameObject.layer = front.gameObject.layer;
-            Color body = Color.white;
-            try {
-                int colorId = hat.matProperties.ColorId;
-                var bodies = Palette.PlayerColors;
-                if (bodies != null && colorId >= 0 && colorId < bodies.Length) body = bodies[colorId];
-            } catch { }
+            // Everything is read from the front layer every frame, but only a change is written.
+            sr.SetSprite(sprite);
+            if (sr.MatPtr() != front.MatPtr()) sr.sharedMaterial = front.sharedMaterial;
+            bool flip = front.FlipX();
+            int mask = front.MaskMode(), sortId = front.SortId(), order = front.SortOrder(), layer = front.Layer();
+            Color body = BodyColor(w.Hat.matProperties.ColorId);
             // The game drives the front layer's alpha for ghosts and invisibility - follow it.
-            sr.color = new Color(body.r, body.g, body.b, front.color.a);
-            if (!sr.enabled) sr.enabled = true;
+            var tint = new Color(body.r, body.g, body.b, front.Tint().a);
+            if (!w.Mirrored || flip != w.Flip) sr.flipX = w.Flip = flip;
+            if (!w.Mirrored || mask != w.Mask) { w.Mask = mask; sr.maskInteraction = (SpriteMaskInteraction)mask; }
+            if (!w.Mirrored || sortId != w.SortId) sr.sortingLayerID = w.SortId = sortId;
+            if (!w.Mirrored || order != w.Order) sr.sortingOrder = w.Order = order;
+            if (!w.Mirrored || layer != w.Layer) sr.gameObject.layer = w.Layer = layer;
+            if (!w.Mirrored || tint != w.Tint) sr.SetTint(w.Tint = tint);
+            w.Mirrored = true;
+            sr.SetEnabled(true);
         }
 
-        // HatParent -> wearing player. Shop previews and the lobby dummy have none (always idle).
-        private static readonly Dictionary<int, (PlayerControl pc, float recheck)> owners = new();
+        // Palette.PlayerColors only changes when a mod adds colours: looked up again every second, not per hat and frame.
+        private static Color[] bodyColors = Array.Empty<Color>();
+        private static float bodyColorsAt = -1f;
+        private static Color BodyColor(int id) {
+            float now = Time.unscaledTime;
+            if (now >= bodyColorsAt) {
+                bodyColorsAt = now + 1f;
+                try {
+                    var all = Palette.PlayerColors;
+                    int n = all != null ? all.Length : 0;
+                    if (bodyColors.Length != n) bodyColors = new Color[n];
+                    for (int i = 0; i < n; i++) bodyColors[i] = (UnityEngine.Color)all[i];
+                } catch { }
+            }
+            return (uint)id < (uint)bodyColors.Length ? bodyColors[id] : Color.white;
+        }
 
         // ---- no walk bob for a living wearer (Angel Ghost) ----
         // The bob is SpriteAnimNodeSync snapping the front layer to the head node of the run cycle. While the wearer
@@ -870,29 +924,29 @@ namespace UnknownsHalloween {
                 var sync = SyncOf(hat);
                 if (sync == null) return;
                 var pc = OwnerOf(hat);
-                bool alive = pc != null && pc.Data != null && !pc.Data.IsDead && !pc.onLadder;
+                var info = pc.Alive() ? pc.Info() : null;
+                bool alive = info.Alive() && !info.IsDead && !pc.onLadder;
                 if (alive) {
-                    if (sync.enabled && !StillWalkMoving(pc)) { sync.enabled = false; heldBob.Add(hat.GetInstanceID()); }
-                } else if (!sync.enabled) {
+                    if (sync.IsEnabled() && !StillWalkMoving(pc)) { sync.enabled = false; heldBob.Add(hat.Id()); }
+                } else if (!sync.IsEnabled()) {
                     sync.enabled = true;
-                    heldBob.Remove(hat.GetInstanceID());
+                    heldBob.Remove(hat.Id());
                 }
             } catch { }
         }
 
         private static void ReleaseBob(HatParent hat) {
-            if (heldBob.Count == 0 || !heldBob.Remove(hat.GetInstanceID())) return;
+            if (heldBob.Count == 0 || !heldBob.Remove(hat.Id())) return;
             try { var sync = SyncOf(hat); if (sync != null) sync.enabled = true; } catch { }
         }
 
-        private static PlayerControl OwnerOf(HatParent hat) {
-            int id = hat.GetInstanceID();
-            if (owners.TryGetValue(id, out var e) && (e.pc != null || Time.time < e.recheck)) return e.pc;
+        private static PlayerControl OwnerOf(HatParent hat) => OwnerOf(WornOf(hat));
+        private static PlayerControl OwnerOf(Worn w) {
+            if (w.Pc.Alive() || Time.time < w.Recheck) return w.Pc;
             PlayerControl pc = null;
-            try { pc = hat.GetComponentInParent<PlayerControl>(); } catch { }
-            if (owners.Count > 256) owners.Clear();
-            owners[id] = (pc, Time.time + 2f);
-            return pc;
+            try { pc = w.Hat.GetComponentInParent<PlayerControl>(); } catch { }
+            w.Recheck = Time.time + 2f;
+            return w.Pc = pc;
         }
 
         // Runs after TOR's LateUpdatePrefix (which skips the original for cached custom hats), so
@@ -902,17 +956,27 @@ namespace UnknownsHalloween {
         // Live legs need a living, walking player on the map (no vent, ladder or moving platform).
         private static bool LiveLegsAllowed(PlayerControl pc) {
             try {
-                return pc.Data != null && !pc.Data.IsDead && !pc.inVent && !pc.onLadder && !pc.inMovingPlat;
+                var info = pc.Info();
+                return info.Alive() && !info.IsDead && !pc.inVent && !pc.onLadder && !pc.inMovingPlat;
             } catch { return false; }
         }
 
         private static void HatLateUpdate(HatParent __instance) {
-            bool accentShown = false;
+            if (!__instance.Alive()) return;
+            var w = WornOf(__instance);
+            // Nearly every hat is none of ours: once its frame has been through below, it costs one comparison.
+            IntPtr worn = HatPtr(__instance);
+            int stamp = ByHatName.Count + HalloweenCorpse.BodylessHats.Count;
+            if (worn == w.Plain && stamp == w.PlainStamp) return;
+            w.Plain = NotPlain;
+            bool accentShown = false, plain = false;
             legsShown = false;
             try {
-                if (HalloweenCorpse.Handle(__instance)) { HideAccent(__instance); SpiderLegs.Hide(__instance); return; }
-                accentShown = HatLateUpdateCore(__instance);
+                if (HalloweenCorpse.Handle(__instance)) { HideAccent(w); SpiderLegs.Hide(__instance); return; }
+                var c = CostumeOf(__instance, worn);
+                accentShown = HatLateUpdateCore(__instance, w, c);
                 if (!legsShown) SpiderLegs.Hide(__instance);
+                plain = c == null;
             } catch (Exception ex) {
                 if (!loggedAnimError) {
                     loggedAnimError = true;
@@ -921,8 +985,9 @@ namespace UnknownsHalloween {
             }
             // Any other hat, the ladder and corpse poses, a hidden front layer: no highlights.
             if (!accentShown) {
-                try { HideAccent(__instance); } catch { }
+                try { HideAccent(w); } catch { plain = false; }
             }
+            if (plain) { w.Plain = worn; w.PlainStamp = stamp; }
         }
 
         // hat.name crosses into Il2Cpp and allocates a new managed string on every read, and the hat
@@ -941,39 +1006,36 @@ namespace UnknownsHalloween {
         }
 
         // Returns whether the accent layer is showing for this hat in this frame.
-        private static bool HatLateUpdateCore(HatParent __instance) {
-            if (__instance == null) return false;
-            var hat = __instance.Hat;
-            Costume c = null;
-            bool ours = hat != null && ByHatName.TryGetValue(HatNameOf(hat), out c);
-            if (!ours || !c.NoLiveBob) ReleaseBob(__instance);      // hat changed: the next hat bobs normally again
-            if (!ours) return false;
+        private static bool HatLateUpdateCore(HatParent __instance, Worn w, Costume c) {
+            if (c == null || !c.NoLiveBob) ReleaseBob(__instance);      // hat changed: the next hat bobs normally again
+            if (c == null) return false;
 
             setBounceNode?.Invoke(__instance);
             if (c.NoLiveBob) HoldBob(__instance);
 
-            var front = __instance.FrontLayer;
-            var back = __instance.BackLayer;
+            var front = w.Front;
+            var back = w.Back;
             if (DiagOn && DiagTick(__instance, front, back)) return false;
-            if (front == null || !front.enabled || front.sprite == null) return false;
+            if (!front.Alive() || !front.IsEnabled() || !front.HasSprite()) return false;
             // Ladder / corpse pose: SetClimbAnim and SetFloorAnim switch the back layer off and put
             // their own image on the front layer. Never write over that.
-            if (back == null || !back.enabled) return false;
+            if (!back.Alive() || !back.IsEnabled()) return false;
 
             EnsureFrames(c);
             if (c.Idle == null) return false;
-            if (OwnerOf(__instance) != null) EnsureMoveFrames(c);
+            var pc = OwnerOf(w);
+            bool worn = pc.Alive();
+            if (worn) EnsureMoveFrames(c);
 
             if (c.LiveLegs && c.Body != null) {
-                var owner = OwnerOf(__instance);
-                if (owner != null && LiveLegsAllowed(owner)) {
+                if (worn && LiveLegsAllowed(pc)) {
                     int bi = Mathf.FloorToInt(Time.time * HatFps) % IdleFrames;
                     var bf = c.Body[bi];
-                    if (bf != null && front.sprite != bf) front.sprite = bf;
-                    if (SpiderLegs.Drive(__instance, owner, front, back)) {
+                    if (bf.Alive()) front.SetSprite(bf);
+                    if (SpiderLegs.Drive(__instance, pc, front, back)) {
                         legsShown = true;
                         if (c.BodyAcc == null) return false;
-                        ShowAccent(__instance, front, c.BodyAcc[bi]);
+                        ShowAccent(w, c.BodyAcc[bi]);
                         return true;
                     }
                 }
@@ -984,8 +1046,7 @@ namespace UnknownsHalloween {
             int introFrame = -1;
             if (c.Walk != null && !c.NoLiveBob && c.StillWalk) {
                 // No run animation to read (StillWalkPatch keeps the idle pose): moving = real velocity.
-                var pc = OwnerOf(__instance);
-                if (pc != null && StillWalkMoving(pc)) {
+                if (worn && StillWalkMoving(pc)) {
                     running = true;
                     if (!walkStart.TryGetValue(pc.PlayerId, out float t0)) {
                         t0 = Time.time;
@@ -1002,7 +1063,7 @@ namespace UnknownsHalloween {
                         int k = Mathf.FloorToInt((Time.time - t0) * c.WalkFps);
                         introFrame = k < intro ? k : intro + (k - intro) % (c.Walk.Length - intro);
                     } else cycle = ((Time.time - t0) * c.WalkFps / c.Walk.Length) % 1f;
-                } else if (pc != null) {
+                } else if (worn) {
                     if (walkStart.Remove(pc.PlayerId) && c.WalkIntro > 0) landStart[pc.PlayerId] = Time.time;
                     if (c.WalkIntro > 0 && landStart.TryGetValue(pc.PlayerId, out float l0)) {
                         int k = Mathf.FloorToInt((Time.time - l0) * c.WalkFps);
@@ -1012,8 +1073,7 @@ namespace UnknownsHalloween {
                     }
                 }
             } else if (c.Walk != null && !c.NoLiveBob) {
-                var pc = OwnerOf(__instance);
-                if (pc != null) {
+                if (worn) {
                     try {
                         var anims = pc.MyPhysics != null ? pc.MyPhysics.Animations : null;
                         if (anims != null && anims.IsPlayingRunAnimation()) {
@@ -1029,15 +1089,17 @@ namespace UnknownsHalloween {
             }
 
             Sprite frame = null;
+            int at = 0;
             if (running) {
                 int n = c.Walk.Length;
                 int i = introFrame >= 0 ? introFrame : cycle >= 0f ? Mathf.FloorToInt(cycle * n) : Mathf.FloorToInt(Time.time * HatFps);
                 if (!c.StillWalk) i += WalkPhaseOffset;
-                frame = c.Walk[(i % n + n) % n];
-                if (frame == null) running = false;                      // walk frames still loading (HatFrameLoader): idle meanwhile
+                frame = c.Walk[at = (i % n + n) % n];
+                if (!frame.Alive()) running = false;                     // walk frames still loading (HatFrameLoader): idle meanwhile
             }
-            if (!running) frame = c.Idle[Mathf.FloorToInt(Time.time * c.IdleFps) % c.Idle.Length];
-            if (frame != null && front.sprite != frame) front.sprite = frame;
+            if (!running) frame = c.Idle[at = Mathf.FloorToInt(Time.time * c.IdleFps) % c.Idle.Length];
+            bool have = frame.Alive();
+            if (have) front.SetSprite(frame);
 
             // The back layer holds the dark trouser openings of the standing pose. While the
             // painted legs walk, they would stay behind as fixed blobs on the floor.
@@ -1045,18 +1107,16 @@ namespace UnknownsHalloween {
             SetHidden(back, running && c.HasLegs);
 
             Sprite[] accStrip = running ? c.WalkAcc : c.IdleAcc;
-            if (accStrip == null || frame == null) return false;
-            ShowAccent(__instance, front, accStrip[Array.IndexOf(running ? c.Walk : c.Idle, frame)]);
+            if (accStrip == null || !have) return false;
+            ShowAccent(w, accStrip[at]);
             return true;
         }
 
         // Hides a layer without touching `enabled` (the pose guards read that) or its colour (the
         // game drives alpha for ghosts and invisibility).
         private static void SetHidden(SpriteRenderer sr, bool hide) {
-            if (sr == null) return;
-            var t = sr.transform;
-            bool hidden = t.localScale.x == 0f;
-            if (hidden != hide) t.localScale = hide ? Vector3.zero : Vector3.one;
+            if (!sr.Alive()) return;
+            if (sr.Scale().x == 0f != hide) sr.SetScale(hide ? Vector3.zero : Vector3.one);
         }
 
         // ---- still walk (spider): idle pose while moving, the costume's own walk loop ----
@@ -1082,9 +1142,15 @@ namespace UnknownsHalloween {
 
         private static Costume ShownCostume(PlayerControl pc) {
             try {
-                if (pc == null || GlobalCamo()) return null;
-                var drawn = pc.cosmetics != null && pc.cosmetics.hat != null ? pc.cosmetics.hat.Hat : null;
-                if (drawn != null) return ByHatName.TryGetValue(HatNameOf(drawn), out var c) ? c : null;
+                if (!pc.Alive()) return null;
+                var cos = pc.cosmetics;
+                var hat = cos.Alive() ? cos.hat : null;
+                IntPtr drawn = hat.Alive() ? HatPtr(hat) : IntPtr.Zero;
+                if (drawn != IntPtr.Zero) {
+                    var c = CostumeOf(hat, drawn);
+                    return c != null && !GlobalCamo() ? c : null;      // the camouflage is asked last: it searches the task list
+                }
+                if (GlobalCamo()) return null;
                 var hatId = pc.CurrentOutfit != null ? pc.CurrentOutfit.HatId : null;
                 return hatId != null && ByHatId.TryGetValue(hatId, out var c2) ? c2 : null;
             } catch { return null; }
@@ -1099,8 +1165,9 @@ namespace UnknownsHalloween {
         private static bool StillWalkMoving(PlayerControl pc) {
             try {
                 if (pc.onLadder || pc.inVent || pc.inMovingPlat) { lastMoving.Remove(pc.PlayerId); return false; }
-                var body = pc.MyPhysics != null ? pc.MyPhysics.body : null;
-                if (body != null && body.velocity.sqrMagnitude > 0.01f) { lastMoving[pc.PlayerId] = Time.time; return true; }
+                var phys = pc.MyPhysics;
+                var body = phys.Alive() ? phys.body : null;
+                if (body.Alive() && body.Vel().sqrMagnitude > 0.01f) { lastMoving[pc.PlayerId] = Time.time; return true; }
                 return lastMoving.TryGetValue(pc.PlayerId, out float t) && Time.time - t < StopGrace;
             } catch { return false; }
         }
@@ -1128,12 +1195,13 @@ namespace UnknownsHalloween {
             static void Prefix(PlayerPhysics __instance, [HarmonyArgument(0)] bool amDead, out Vector2? __state) {
                 __state = null;
                 try {
-                    if (amDead || __instance == null || __instance.body == null || ByHatId.Count == 0) return;
+                    if (amDead || ByHatId.Count == 0 || !__instance.Alive()) return;
+                    var body = __instance.body;
                     var pc = __instance.myPlayer;
-                    if (pc == null || pc.onLadder || pc.inVent || pc.inMovingPlat || !WearsStillWalk(pc)) return;
-                    __state = __instance.body.velocity;
+                    if (!body.Alive() || !pc.Alive() || pc.onLadder || pc.inVent || pc.inMovingPlat || !WearsStillWalk(pc)) return;
+                    __state = body.Vel();
                     if (__state.Value.sqrMagnitude > 0.01f) MarkChameleonMoved(pc);
-                    __instance.body.velocity = Vector2.zero;
+                    body.SetVel(Vector2.zero);
                 } catch { __state = null; }
             }
 
@@ -1141,7 +1209,7 @@ namespace UnknownsHalloween {
                 if (__state == null) return;
                 try {
                     var v = __state.Value;
-                    __instance.body.velocity = v;
+                    __instance.body.SetVel(v);
                     // Through the cosmetics layer: it turns body, hat, visor and skin together.
                     // (PlayerPhysics.FlipX alone turned only the body - playtest 2026-10-17: crewmate
                     // looking left inside a costume looking right.)
@@ -1202,7 +1270,7 @@ namespace UnknownsHalloween {
             string back = lastOwnHat ?? NoHatId;
             customization.Hat = back;
             var lp = PlayerControl.LocalPlayer;
-            if (lp != null) lp.RpcSetHat(back);
+            if (lp.Alive()) lp.RpcSetHat(back);
             HalloweenPlugin.Logger?.LogInfo($"[Halloween] the creature look had reached the saved outfit - restored '{back}'.");
         }
 
@@ -1222,9 +1290,9 @@ namespace UnknownsHalloween {
                 string back = lastOwnHat ?? NoHatId;
                 customization.Hat = back;
                 var lp = PlayerControl.LocalPlayer;
-                if (lp != null) lp.RpcSetHat(back);
+                if (lp.Alive()) lp.RpcSetHat(back);
                 HalloweenPlugin.Logger?.LogInfo("[Halloween] the Xenomorph costume is locked in this lobby - hat removed.");
-                if (lp != null && HudManager.InstanceExists && HudManager.Instance.Chat != null)
+                if (lp.Alive() && HudManager.InstanceExists && HudManager.Instance.Chat.Alive())
                     HudManager.Instance.Chat.AddChat(lp, "The Xenomorph costume cannot be worn while a Xenomorph is enabled.");
             } catch { }
         }
@@ -1422,7 +1490,7 @@ namespace UnknownsHalloween {
                 key = (key ?? string.Empty).Trim().ToLowerInvariant();
                 foreach (var s in Standalone) {
                     if (s.Key != key && !(key.Length >= 4 && s.Key.StartsWith(key))) continue;
-                    if (HudManager.Instance == null) return "Kein HUD - erst in eine Lobby oder Runde gehen.";
+                    if (!HudManager.InstanceExists) return "Kein HUD - erst in eine Lobby oder Runde gehen.";
                     int col = 0;
                     try { col = PlayerControl.LocalPlayer.Data.DefaultOutfit.ColorId; } catch { }
                     EndSequence();
@@ -1437,7 +1505,7 @@ namespace UnknownsHalloween {
                                                      || (key.Length >= 3 && x.Key.StartsWith(key)));
                 if (c == null) return "Unbekannt. Moeglich: " + string.Join(", ", SceneList().Select(s => s.Split('|')[0]));
                 if (HatScenes.Values.Contains(c) && !HatSceneReady(c)) return $"Szene {c.Name}: Bilder noch nicht geladen.";
-                if (HudManager.Instance == null) return "Kein HUD - erst in eine Lobby oder Runde gehen.";
+                if (!HudManager.InstanceExists) return "Kein HUD - erst in eine Lobby oder Runde gehen.";
                 int color = 0;
                 try { color = PlayerControl.LocalPlayer.Data.DefaultOutfit.ColorId; } catch { }
                 EndSequence();
@@ -1488,8 +1556,8 @@ namespace UnknownsHalloween {
                 for (int i = queue.Count - 1; i >= 0; i--)
                     if (Time.time > queue[i].expires) queue.RemoveAt(i);
 
-                bool uiBlocked = MeetingHud.Instance != null || ExileController.Instance != null;
-                if (root != null) {
+                bool uiBlocked = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
+                if (root.Alive()) {
                     if (uiBlocked) { EndSequence(); return; }
                     int frame = Mathf.FloorToInt((Time.time - startTime) * activeScene.Fps);
                     if (frame >= activeScene.Frames) {
@@ -1509,7 +1577,7 @@ namespace UnknownsHalloween {
                 }
                 if (queue.Count == 0 || uiBlocked) return;
                 var hud = HudManager.Instance;
-                if (hud == null) return;
+                if (!hud.Alive()) return;
                 var next = queue[0];
                 queue.RemoveAt(0);
                 Build(hud, next.c, next.scene, next.victimColor, next.killerColor);
@@ -1659,18 +1727,18 @@ namespace UnknownsHalloween {
                     picSprites[pic] = entry;
                     KillFramePrefetch.Release(pic);                             // on the GPU now: buffer back to the pool
                 }
-                if (layerSr[i] != null) {
+                if (layerSr[i].Alive()) {
                     // a blink frame is a black stage: as big as the stage it stood as a black wall in the middle of the
                     // picture (User 2026-10-26: "2 Bilder/Trennwand"), so it covers the whole screen instead
                     float k = pic.Blackout ? 12f : 1f;
-                    layerSr[i].transform.localScale = new Vector3(entry.fit * k, entry.fit * k, 1f);
-                    layerSr[i].sprite = entry.sprite;
+                    layerSr[i].SetScale(new Vector3(entry.fit * k, entry.fit * k, 1f));
+                    layerSr[i].SetSprite(entry.sprite);
                 }
                 shownPic[i] = pic;
             }
             EvictUnshown();
-            if (band != null) band.color = Array.IndexOf(activeScene.Flashes, frame) >= 0
-                ? (HalloweenPlugin.Calm ? Color.Lerp(BandDark, BandFlash, 0.2f) : BandFlash) : BandDark;
+            if (band.Alive()) band.SetTint(Array.IndexOf(activeScene.Flashes, frame) >= 0
+                ? (HalloweenPlugin.Calm ? Color.Lerp(BandDark, BandFlash, 0.2f) : BandFlash) : BandDark);
         }
 
         // The costume scenes keep every picture until the end (they come back to earlier ones). A long high-resolution
@@ -1686,8 +1754,8 @@ namespace UnknownsHalloween {
             foreach (var p in picSprites.Keys) if (Array.IndexOf(shownPic, p) < 0) evict.Add(p);
             foreach (var p in evict) {
                 var e = picSprites[p];
-                if (e.sprite != null) UnityEngine.Object.Destroy(e.sprite);
-                if (e.tex != null) UnityEngine.Object.Destroy(e.tex);
+                if (e.sprite.Alive()) UnityEngine.Object.Destroy(e.sprite);
+                if (e.tex.Alive()) UnityEngine.Object.Destroy(e.tex);
                 picSprites.Remove(p);
             }
             evict.Clear();
@@ -1823,7 +1891,7 @@ namespace UnknownsHalloween {
         static class DiagWalkPatch {
             static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!DiagOn || (diagWalk == 0f && diagWalkY == 0f) || __instance == null || !__instance.AmOwner || __instance.body == null) return;
+                    if (!DiagOn || (diagWalk == 0f && diagWalkY == 0f) || __instance == null || !__instance.Mine() || __instance.body == null) return;
                     __instance.body.velocity = new Vector2(diagWalk * 2.5f, diagWalkY * 2.5f);
                 } catch { }
             }
@@ -1835,7 +1903,7 @@ namespace UnknownsHalloween {
         static class DiagRunInPlacePatch {
             static bool Prefix(PlayerPhysics __instance) {
                 try {
-                    if (!DiagOn || !diagRunInPlace || __instance == null || !__instance.AmOwner) return true;
+                    if (!DiagOn || !diagRunInPlace || __instance == null || !__instance.Mine()) return true;
                     if (!__instance.Animations.IsPlayingRunAnimation()) __instance.Animations.PlayRunAnimation();
                     return false;
                 } catch { return true; }
@@ -1911,7 +1979,7 @@ namespace UnknownsHalloween {
                         float still = Chameleon.lastMoved != null && Chameleon.lastMoved.TryGetValue(lp.PlayerId, out float lm) ? Time.time - lm : -1f;
                         float speed = lp.MyPhysics.body.velocity.magnitude;
                         HalloweenPlugin.Logger?.LogInfo(FormattableString.Invariant(
-                            $"[Halloween] diag chameleon {tag}: visibility {Chameleon.visibility(lp.PlayerId):F2}, hat alpha {hatA:F2}, body alpha {bodyA:F2}, idle anim {idle}, still {still:F2} s (game time), speed {speed:F2}, fps {1f / Mathf.Max(Time.smoothDeltaTime, 1e-4f):F0}"));
+                            $"[Halloween] diag chameleon {tag}: visibility {Chameleon.visibility(lp.PlayerId):F2}, hat alpha {hatA:F2}, body alpha {bodyA:F2}, idle anim {idle}, still {still:F2} s (game time), speed {speed:F2}, fps {1f / Mathf.Max(UnityEngine.Time.smoothDeltaTime, 1e-4f):F0}"));
                     } catch (Exception e) { HalloweenPlugin.Logger?.LogWarning($"[Halloween] diag chameleon {tag}: {e.Message}"); }
                 }
                 Add(3.0f, () => {
@@ -2168,6 +2236,7 @@ namespace UnknownsHalloween {
             HalloweenCorpse.ResetAll();
             EndSequence();
             queue.Clear();
+            KillFramePrefetch.DropBuffers();
             SpiderLegs.Clear();
         }
     }

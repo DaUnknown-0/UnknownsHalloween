@@ -21,6 +21,8 @@ using UnityEngine;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class PumpkinCarving {
         internal const int Grid = 24, Bytes = Grid * Grid / 8;
         internal const float VoteSeconds = 30f;
@@ -294,13 +296,16 @@ namespace UnknownsHalloween {
                     }
                 }
                 if (VotePhase == 1) {
-                    int voters = PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected && LobbyGames.HasMod(p)
-                                                                                   && !(Faces.Count == 1 && Faces.ContainsKey(p.PlayerId)));
+                    int voters = 0;
+                    foreach (var p in Engine.Everyone) {
+                        var info = p.Alive() ? p.Info() : null;
+                        if (info.Alive() && !info.Disconnected && LobbyGames.HasMod(p) && !(Faces.Count == 1 && Faces.ContainsKey(p.PlayerId))) voters++;
+                    }
                     if (t >= voteEndsAt || (ballots.Count >= voters && voters > 0 && !LobbyGamesDiag.Active)) HostEndVote(false);
                 }
                 if (voteSendAt > 0f && t >= voteSendAt) SendVote();
             }
-            if (lanternsDirty || (lanternRoot == null && Faces.Count > 0)) BuildLanterns();
+            if (lanternsDirty || (Faces.Count > 0 && !lanternRoot.Alive())) BuildLanterns();
             Flicker(t);
         }
 
@@ -319,9 +324,9 @@ namespace UnknownsHalloween {
         private static bool introDone;
         internal static void RoundTick() {
             var ship = ShipStatus.Instance;
-            if (ship == null || PlayerControl.LocalPlayer == null) { introDone = false; DestroyWinner(); return; }
+            if (!ship.Alive() || !PlayerControl.LocalPlayer.Alive()) { introDone = false; DestroyWinner(); return; }
             if (WinnerFace == null) { DestroyWinner(); return; }
-            if (winnerObj == null && (introDone || LobbyGames.FreePlay())) SpawnWinner(ship);
+            if (!winnerObj.Alive() && (introDone || LobbyGames.FreePlay())) SpawnWinner(ship);
             Flicker(Time.realtimeSinceStartup);
         }
 
@@ -348,7 +353,7 @@ namespace UnknownsHalloween {
         }
 
         private static void DestroyWinner() {
-            if (winnerObj != null) UnityEngine.Object.Destroy(winnerObj);
+            if (winnerObj.Alive()) UnityEngine.Object.Destroy(winnerObj);
             winnerObj = null;
         }
 
@@ -490,11 +495,11 @@ namespace UnknownsHalloween {
         private static void Flicker(float t) {
             for (int i = lamps.Count - 1; i >= 0; i--) {
                 var l = lamps[i];
-                if (l.Glow == null || l.Face == null) { lamps.RemoveAt(i); continue; }
+                if (!l.Glow.Alive() || !l.Face.Alive()) { lamps.RemoveAt(i); continue; }
                 float f = Mathf.PerlinNoise(t * 2.6f, l.Seed);
-                l.Glow.color = new Color(1f, 1f, 1f, 0.55f + 0.45f * f);
+                l.Glow.SetTint(new Color(1f, 1f, 1f, 0.55f + 0.45f * f));
                 float k = 0.82f + 0.18f * f;
-                l.Face.color = new Color(k, k, k, 1f);
+                l.Face.SetTint(new Color(k, k, k, 1f));
             }
         }
 

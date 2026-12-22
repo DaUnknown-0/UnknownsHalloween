@@ -22,6 +22,8 @@ using TMPro;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class OmensFx {
         private const string LogPrefix = Omens.LogPrefix;
         private const string ResRoot = "UnknownsHalloween.Resources.hw2026.";
@@ -43,10 +45,10 @@ namespace UnknownsHalloween {
         /// <summary>Load once into <paramref name="slot"/>. While the picture's package is still loading the placeholder is
         /// handed out but not kept in the slot, so the picture takes over as soon as it is there.</summary>
         internal static Sprite Kept(ref Sprite slot, string folder, string file, Func<TreatFx.Canvas> draw, bool tiled = false) {
-            if (slot != null) return slot;
+            if (slot.Alive()) return slot;
             string key = folder + "/" + file;
             if (Pending(folder, file)) {
-                if (!provisional.TryGetValue(key, out var p) || p == null) provisional[key] = p = Load(folder, file, draw, tiled);
+                if (!provisional.TryGetValue(key, out var p) || !p.Alive()) provisional[key] = p = Load(folder, file, draw, tiled);
                 return p;
             }
             provisional.Remove(key);
@@ -224,9 +226,9 @@ namespace UnknownsHalloween {
         internal static void ShowCard(Omen o, float life) {
             try {
                 if (o == Omen.None || o >= Omen.Count) return;
-                var hud = HudManager.InstanceExists ? HudManager.Instance : null;
-                if (hud == null) return;
-                if (cardRoot == null) {
+                var hud = Engine.Hud;
+                if (!hud.Alive()) return;
+                if (!cardRoot.Alive()) {
                     cardRoot = new GameObject("OmenCard") { layer = 5 };
                     cardRoot.transform.SetParent(hud.transform, false);
                     cardBack = TreatFx.UiSr("back", Card(), 300);
@@ -234,13 +236,13 @@ namespace UnknownsHalloween {
                     cardIcon = TreatFx.UiSr("icon", Icon(o), 302);
                     cardIcon.transform.SetParent(cardRoot.transform, false);
                     cardTitle = TreatFx.NewText("OmenCardTitle");
-                    if (cardTitle != null) {
+                    if (cardTitle.Alive()) {
                         cardTitle.transform.SetParent(cardRoot.transform, false);
                         cardTitle.alignment = TextAlignmentOptions.BottomLeft;
                         cardTitle.sortingOrder = 305;
                     }
                     cardBody = TreatFx.NewText("OmenCardBody");
-                    if (cardBody != null) {
+                    if (cardBody.Alive()) {
                         cardBody.transform.SetParent(cardRoot.transform, false);
                         cardBody.alignment = TextAlignmentOptions.TopLeft;
                         cardBody.sortingOrder = 305;
@@ -248,12 +250,12 @@ namespace UnknownsHalloween {
                 }
                 bool de = TrickOrTreat.De();
                 cardOmen = o;
-                cardIcon.sprite = Icon(o);
-                if (cardTitle != null) cardTitle.text = $"<size=62%><color=#C8B8E8>{(de ? "Omen der Runde" : "Omen of the round")}</color></size>\n<color=#{ColorUtility.ToHtmlStringRGB(Omens.Tints[(int)o])}>{Omens.Names[(int)o]}</color>";
-                if (cardBody != null) cardBody.text = Omens.Line(o, de);
+                cardIcon.SetSprite(Icon(o));
+                if (cardTitle.Alive()) cardTitle.text = $"<size=62%><color=#C8B8E8>{(de ? "Omen der Runde" : "Omen of the round")}</color></size>\n<color=#{ColorUtility.ToHtmlStringRGB(Omens.Tints[(int)o])}>{Omens.Names[(int)o]}</color>";
+                if (cardBody.Alive()) cardBody.text = Omens.Line(o, de);
                 cardAt = Time.time;
                 cardLife = life;
-                cardRoot.SetActive(true);
+                cardRoot.SetOn(true);
                 LayoutCard();
             } catch (Exception e) { HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} card failed: {e.Message}"); }
         }
@@ -303,17 +305,17 @@ namespace UnknownsHalloween {
         }
 
         private static void TickCard(bool meeting) {
-            if (cardRoot == null || !cardRoot.activeSelf) return;
+            if (!cardRoot.Alive() || !cardRoot.IsOn()) return;
             float t = Time.time - cardAt;
-            if (t > cardLife || meeting) { cardRoot.SetActive(false); return; }
+            if (t > cardLife || meeting) { cardRoot.SetOn(false); return; }
             float a = Mathf.Clamp01(t / 0.3f) * (1f - Mathf.Clamp01((t - (cardLife - 0.8f)) / 0.8f));
             LayoutCard();
             float pop = 1f + 0.12f * Mathf.Max(0f, 1f - t / 0.3f);
-            cardIcon.transform.localScale *= pop;
-            cardBack.color = new Color(1f, 1f, 1f, a);
-            cardIcon.color = new Color(1f, 1f, 1f, a);
-            if (cardTitle != null) cardTitle.alpha = a;
-            if (cardBody != null) cardBody.alpha = a;
+            cardIcon.SetScale(cardIcon.Scale() * (pop));
+            cardBack.SetTint(new Color(1f, 1f, 1f, a));
+            cardIcon.SetTint(new Color(1f, 1f, 1f, a));
+            if (cardTitle.Alive()) cardTitle.alpha = a;
+            if (cardBody.Alive()) cardBody.alpha = a;
         }
 
         // ================================================================ thunderstorm
@@ -342,7 +344,7 @@ namespace UnknownsHalloween {
 
         internal static float FullSight() {
             var main = Camera.main;
-            if (main == null) return 8f;
+            if (!main.Alive()) return 8f;
             float h = main.orthographicSize;
             return h * Mathf.Sqrt(1f + main.aspect * main.aspect) + 0.6f;
         }
@@ -365,30 +367,30 @@ namespace UnknownsHalloween {
                 }
             }
             // rain
-            if (!on) { if (rainSr != null) rainSr.enabled = false; }
+            if (!on) { if (rainSr.Alive()) rainSr.SetEnabled(false); }
             else {
-                if (rainSr == null) {
+                if (!rainSr.Alive()) {
                     rainSr = TreatFx.UiSr("OmenRain", Rain(), -60);
                     rainSr.drawMode = SpriteDrawMode.Tiled;
                 }
                 var uiCam = TreatFx.UiCam();
-                if (uiCam != null) {
+                if (uiCam.Alive()) {
                     const float tile = 2.2f;
                     float hh = uiCam.orthographicSize * 2.3f, ww = hh * uiCam.aspect * 1.1f;
-                    rainSr.transform.localScale = Vector3.one * tile;          // the sprite is 1 unit: size in tiles
+                    rainSr.SetScale(Vector3.one * tile);          // the sprite is 1 unit: size in tiles
                     rainSr.size = new Vector2(ww / tile + 2f, hh / tile + 2f);
                     float t = Time.time;
                     float oy = -((t * 3.2f) % 1f) * tile, ox = ((t * 0.9f) % 1f) * tile;
-                    var c = uiCam.transform.position;
-                    rainSr.transform.position = new Vector3(c.x + ox, c.y + oy, -45f);
-                    rainSr.color = new Color(1f, 1f, 1f, 0.55f);
+                    var c = uiCam.Pos();
+                    rainSr.SetPos(new Vector3(c.x + ox, c.y + oy, -45f));
+                    rainSr.SetTint(new Color(1f, 1f, 1f, 0.55f));
                 }
-                rainSr.enabled = true;
+                rainSr.SetEnabled(true);
             }
             // flash
             float ft = Time.time - strikeAt;
-            if (hide || ft < 0f || ft > 1.2f) { if (flashSr != null) flashSr.enabled = false; return; }
-            if (flashSr == null) flashSr = TreatFx.UiSr("OmenFlash", TreatFx.Pixel(), -58);
+            if (hide || ft < 0f || ft > 1.2f) { if (flashSr.Alive()) flashSr.SetEnabled(false); return; }
+            if (!flashSr.Alive()) flashSr = TreatFx.UiSr("OmenFlash", TreatFx.Pixel(), -58);
             Cover(flashSr, -46f);
             float a;
             if (ft < 0.06f) a = 0.8f;
@@ -396,8 +398,8 @@ namespace UnknownsHalloween {
             else if (ft < 0.2f) a = 0.65f;
             else a = 0.22f * (1f - (ft - 0.2f) / 1f);
             if (HalloweenPlugin.Calm) a *= 0.2f;           // "Reduce Flashes"
-            flashSr.color = new Color(0.93f, 0.96f, 1f, a);
-            flashSr.enabled = true;
+            flashSr.SetTint(new Color(0.93f, 0.96f, 1f, a));
+            flashSr.SetEnabled(true);
         }
 
         // ================================================================ ravens
@@ -410,7 +412,7 @@ namespace UnknownsHalloween {
                 float k = TreatFx.UiPerWorld(), t = Time.time;
                 foreach (var kill in show) {
                     want.Add(kill.Victim);
-                    if (!ravens.TryGetValue(kill.Victim, out var srs) || srs == null || srs[0] == null) {
+                    if (!ravens.TryGetValue(kill.Victim, out var srs) || srs == null || !srs[0].Alive()) {
                         srs = new SpriteRenderer[3];
                         for (int i = 0; i < 3; i++) srs[i] = TreatFx.UiSr("raven", Raven(0), -52);
                         ravens[kill.Victim] = srs;
@@ -422,19 +424,19 @@ namespace UnknownsHalloween {
                         float r = 0.9f + 0.15f * Mathf.Sin(t * 0.8f + i * 2f);
                         var world = (Vector3)kill.Pos + new Vector3(Mathf.Cos(ang) * r, 1.5f + Mathf.Sin(ang) * r * 0.35f + 0.08f * Mathf.Sin(t * 2.3f + i), 0f);
                         var sr = srs[i];
-                        if (!TreatFx.ToUi(world, out var ui)) { sr.enabled = false; continue; }
-                        sr.transform.position = ui + new Vector3(0f, 0f, 0.3f * i);
-                        sr.transform.localScale = Vector3.one * 0.75f * k;
-                        sr.sprite = Raven((int)(t * 10f) + i * 2);
-                        sr.flipX = Mathf.Sin(ang) > 0f;
-                        sr.color = new Color(1f, 1f, 1f, fade);
-                        sr.enabled = true;
+                        if (!TreatFx.ToUi(world, out var ui)) { sr.SetEnabled(false); continue; }
+                        sr.SetPos(ui + new Vector3(0f, 0f, 0.3f * i));
+                        sr.SetScale(Vector3.one * 0.75f * k);
+                        sr.SetSprite(Raven((int)(t * 10f) + i * 2));
+                        sr.SetFlipX(Mathf.Sin(ang) > 0f);
+                        sr.SetTint(new Color(1f, 1f, 1f, fade));
+                        sr.SetEnabled(true);
                     }
                 }
             }
             foreach (var id in ravens.Keys.ToList()) {
                 if (want.Contains(id)) continue;
-                foreach (var sr in ravens[id]) if (sr != null) UnityEngine.Object.Destroy(sr.gameObject);
+                foreach (var sr in ravens[id]) if (sr.Alive()) UnityEngine.Object.Destroy(sr.gameObject);
                 ravens.Remove(id);
             }
         }

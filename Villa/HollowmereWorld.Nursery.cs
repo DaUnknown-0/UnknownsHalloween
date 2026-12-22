@@ -7,6 +7,8 @@ using UnknownsCollection;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     private const byte SubTapeRequest = 44, SubTapePlay = 45, SubTapeRound = 46;
@@ -20,7 +22,7 @@ internal sealed partial class HollowmereWorld
     private AudioSource _tapeAudio;
     private float _diagTapeDeadline;
 
-    private static bool TapeMeeting => MeetingHud.Instance != null || ExileController.Instance != null;
+    private static bool TapeMeeting => MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
 
     private void TapeBuild()
     {
@@ -35,7 +37,7 @@ internal sealed partial class HollowmereWorld
     {
         if (!_tapeSpot.HasValue) return;
         bool meeting = TapeMeeting;
-        if (!meeting && _tapeWasMeeting && AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost)
+        if (!meeting && _tapeWasMeeting && Engine.AmHost)
         {
             ApplyTapeRound(_tapeRound + 1);
             SendRitual(SubTapeRound, writer => writer.Write(_tapeRound));
@@ -66,9 +68,9 @@ internal sealed partial class HollowmereWorld
 
     private bool TapeInReach(PlayerControl player)
     {
-        if (!_tapeSpot.HasValue || player == null || player.Data == null || player.Data.Disconnected
-            || player.Data.IsDead || player.inVent) return false;
-        Vector2 from = player.GetTruePosition(), to = _tapeSpot.Value;
+        if (!_tapeSpot.HasValue || !player.Alive() || !player.Info().Alive() || player.Info().Disconnected
+            || player.Info().IsDead || player.inVent) return false;
+        Vector2 from = player.TruePos(), to = _tapeSpot.Value;
         return (from - to).sqrMagnitude < TapeReach * TapeReach
             && !PhysicsHelpers.AnythingBetween(from, to, Constants.ShadowMask, false);
     }

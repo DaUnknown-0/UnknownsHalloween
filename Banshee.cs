@@ -38,6 +38,8 @@ using UnknownsCollection;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     public static class Banshee {
         // Pale wail blue: no other crew role of TOR/UC uses it, reads as "ghostly" next to the role colours.
         public static readonly Color Color = new Color(0.62f, 0.80f, 1.0f);
@@ -70,7 +72,7 @@ namespace UnknownsHalloween {
             "Your scream reveals all living players - to everyone", RoleId.Crewmate);
 
         public static bool IsLocalBanshee() =>
-            active && banshee != null && PlayerControl.LocalPlayer != null && banshee.PlayerId == PlayerControl.LocalPlayer.PlayerId;
+            active && banshee.Alive() && PlayerControl.LocalPlayer.Alive() && banshee.PlayerId == PlayerControl.LocalPlayer.PlayerId;
 
         public static void CreateOptions() {
             try {
@@ -78,7 +80,7 @@ namespace UnknownsHalloween {
                 Cooldown = CustomOption.Create(1984, Types.Crewmate, "Banshee Scream Cooldown", 30f, 10f, 90f, 2.5f, SpawnRate);
                 Screams = CustomOption.Create(1985, Types.Crewmate, "Banshee Number Of Screams", 2f, 1f, 10f, 1f, SpawnRate);
                 RevealTime = CustomOption.Create(1986, Types.Crewmate, "Banshee Scream Reveals For", RevealLabels, SpawnRate);
-                try { RevealTime.selection = 2; } catch { }          // 2 s
+                HwMechanics.DefaultTo(RevealTime, 2);          // 2 s
                 HalloweenPlugin.Logger?.LogInfo("[Banshee] Options created.");
             } catch (Exception e) {
                 HalloweenPlugin.Logger?.LogError($"[Banshee] CreateOptions failed: {e}");
@@ -118,7 +120,7 @@ namespace UnknownsHalloween {
                 draftListDone = __result;
                 var make = AccessTools.Method(typeof(UCRoleDraft), "Make");
                 var entry = make.Invoke(null, new object[] {
-                    DraftId, "Banshee", Color, "Scream to show everyone where everybody is", false,
+                    DraftId, "Banshee", (UnityEngine.Color)Color, "Scream to show everyone where everybody is", false,
                     (Func<CustomOption>)(() => SpawnRate), (Func<CustomOption>)(() => null),
                     (Action<byte>)MarkFromDraft, null });
                 ((System.Collections.IList)__result).Add(entry);
@@ -154,7 +156,7 @@ namespace UnknownsHalloween {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+        private static bool AmHost() => Engine.AmHost;
         private static bool IsAlive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
         private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
 
@@ -275,9 +277,9 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix() {
                 try {
-                    if (!IsLocalBanshee() || screamButton?.actionButton == null) return;
+                    if (!IsLocalBanshee() || !(screamButton?.actionButton).Alive()) return;
                     var t = screamButton.actionButton.buttonLabelText;
-                    if (t == null) return;
+                    if (!t.Alive()) return;
                     string want = $"{Tr("scream")} ({screamsLeft})";
                     if (t.text != want) t.text = want;
                 } catch { }
@@ -336,16 +338,16 @@ namespace UnknownsHalloween {
             until = 0f;
             source = null;
             foreach (var m in marks.Values) {
-                try { if (m.arrow?.arrow != null) UnityEngine.Object.Destroy(m.arrow.arrow); } catch { }
+                try { if ((m.arrow?.arrow).Alive()) UnityEngine.Object.Destroy(m.arrow.arrow); } catch { }
             }
             marks.Clear();
-            if (root != null) UnityEngine.Object.Destroy(root);
+            if (root.Alive()) UnityEngine.Object.Destroy(root);
             root = null;
             wave = null;
         }
 
         private static Sprite Disc(bool ring) {
-            if (ring ? ringSprite != null : discSprite != null) return ring ? ringSprite : discSprite;
+            if (ring ? ringSprite.Alive() : discSprite.Alive()) return ring ? ringSprite : discSprite;
             const int n = 128;
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
             var px = new Color32[n * n];
@@ -376,10 +378,10 @@ namespace UnknownsHalloween {
         private static bool ToUi(Vector3 world, out Vector3 ui) {
             ui = default;
             var main = Camera.main;
-            var hud = HudManager.InstanceExists ? HudManager.Instance : null;
-            var uiCam = hud != null ? hud.UICamera : null;
-            if (main == null || uiCam == null) return false;
-            var vp = main.WorldToViewportPoint(world);
+            var hud = Engine.Hud;
+            var uiCam = hud.Alive() ? hud.UICamera : null;
+            if (!main.Alive() || !uiCam.Alive()) return false;
+            Vector3 vp = main.WorldToViewportPoint(world);
             ui = uiCam.ViewportToWorldPoint(new Vector3(vp.x, vp.y, 10f));
             ui.z = -50f;
             return vp.x > -0.05f && vp.x < 1.05f && vp.y > -0.05f && vp.y < 1.05f;
@@ -387,9 +389,9 @@ namespace UnknownsHalloween {
 
         internal static void Tick() {
             if (until <= 0f) return;
-            if (Time.time >= until || MeetingHud.Instance != null || !HudManager.InstanceExists) { Stop(); return; }
+            if (Time.time >= until || MeetingHud.Instance.Alive() || !HudManager.InstanceExists) { Stop(); return; }
             try {
-                if (root == null) {
+                if (!root.Alive()) {
                     root = new GameObject("BansheeReveal") { layer = 5 };
                     UnityEngine.Object.DontDestroyOnLoad(root);
                     wave = MakeSr("wave", Disc(true), 200);
@@ -398,16 +400,16 @@ namespace UnknownsHalloween {
                 float fade = Mathf.Clamp01(left / 0.4f) * Mathf.Clamp01(t / 0.15f);
                 float pulse = 1f + 0.12f * Mathf.Sin(t * 12f);
                 // the shock wave from the Banshee: grows over the first 0.8 s, then is gone
-                if (source != null && ToUi(source.GetTruePosition(), out var sp)) {
+                if (source.Alive() && ToUi(source.TruePos(), out var sp)) {
                     float k = Mathf.Clamp01(t / 0.8f);
-                    wave.transform.position = sp;
-                    wave.transform.localScale = Vector3.one * Mathf.Lerp(0.5f, 9f, k);
-                    wave.color = new Color(Banshee.Color.r, Banshee.Color.g, Banshee.Color.b, (1f - k) * 0.8f);
-                } else if (wave != null) wave.color = Color.clear;
+                    wave.SetPos(sp);
+                    wave.SetScale(Vector3.one * Mathf.Lerp(0.5f, 9f, k));
+                    wave.SetTint(new Color(Banshee.Color.r, Banshee.Color.g, Banshee.Color.b, (1f - k) * 0.8f));
+                } else if (wave.Alive()) wave.SetTint(Color.clear);
 
                 var alive = new HashSet<byte>();
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                    if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected) continue;
+                foreach (var p in Engine.Everyone) {
+                    if (!p.Alive() || !p.Info().Alive() || p.Info().IsDead || p.Info().Disconnected) continue;
                     alive.Add(p.PlayerId);
                     if (!marks.TryGetValue(p.PlayerId, out var m)) {
                         m = (MakeSr("dot" + p.PlayerId, Disc(false), 202), MakeSr("ring" + p.PlayerId, Disc(true), 201),
@@ -419,31 +421,31 @@ namespace UnknownsHalloween {
                     // one would hand everybody the true colours during a camouflage
                     Color body = Color.white;
                     try {
-                        int cid = p.cosmetics != null ? p.cosmetics.ColorId : p.Data.DefaultOutfit.ColorId;
+                        int cid = p.cosmetics.Alive() ? p.cosmetics.ColorId : p.Info().DefaultOutfit.ColorId;
                         if (cid >= 0 && cid < Palette.PlayerColors.Length) body = Palette.PlayerColors[cid];
                     } catch { }
                     bool isBanshee = p == source;
-                    var world = (Vector3)p.GetTruePosition() + new Vector3(0f, 0.35f, 0f);
+                    var world = (Vector3)p.TruePos() + new Vector3(0f, 0.35f, 0f);
                     bool onScreen = ToUi(world, out var uiPos);
-                    m.dot.transform.position = uiPos;
+                    m.dot.SetPos(uiPos);
                     // small and see-through: the ring is the marker, the dot only carries the colour (a full dot
                     // covered body and visor of visible players, self test 17.10.)
-                    m.dot.transform.localScale = Vector3.one * 0.2f;
-                    m.dot.color = new Color(body.r, body.g, body.b, 0.7f * fade);
-                    m.ring.transform.position = uiPos + new Vector3(0f, 0f, 0.01f);
-                    m.ring.transform.localScale = Vector3.one * (isBanshee ? 0.75f * pulse : 0.5f * pulse);
-                    m.ring.color = isBanshee ? new Color(Banshee.Color.r, Banshee.Color.g, Banshee.Color.b, fade) : new Color(1f, 1f, 1f, 0.85f * fade);
-                    m.dot.enabled = m.ring.enabled = onScreen;
+                    m.dot.SetScale(Vector3.one * 0.2f);
+                    m.dot.SetTint(new Color(body.r, body.g, body.b, 0.7f * fade));
+                    m.ring.SetPos(uiPos + new Vector3(0f, 0f, 0.01f));
+                    m.ring.SetScale(Vector3.one * (isBanshee ? 0.75f * pulse : 0.5f * pulse));
+                    m.ring.SetTint(isBanshee ? new Color(Banshee.Color.r, Banshee.Color.g, Banshee.Color.b, fade) : new Color(1f, 1f, 1f, 0.85f * fade));
+                    m.dot.SetEnabled(m.ring.enabled = onScreen);
                     if (m.arrow != null) {
                         m.arrow.Update(world, isBanshee ? Banshee.Color : body);
-                        m.arrow.arrow.SetActive(!onScreen);
+                        m.arrow.arrow.SetOn(!onScreen);
                     }
                 }
                 foreach (var id in marks.Keys.Where(k => !alive.Contains(k)).ToList()) {
                     var m = marks[id];
-                    if (m.dot != null) m.dot.enabled = false;
-                    if (m.ring != null) m.ring.enabled = false;
-                    if (m.arrow?.arrow != null) m.arrow.arrow.SetActive(false);
+                    if (m.dot.Alive()) m.dot.SetEnabled(false);
+                    if (m.ring.Alive()) m.ring.SetEnabled(false);
+                    if ((m.arrow?.arrow).Alive()) m.arrow.arrow.SetOn(false);
                 }
             } catch (Exception e) {
                 HalloweenPlugin.Logger?.LogWarning($"[Banshee] reveal failed: {e.Message}");

@@ -31,6 +31,8 @@ using UnityEngine;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 /// <summary>Zaehlt jeden Lauf des Wrappers. Zuerst in der Kette, damit ein werfender Postfix eines anderen Mods ihn nicht verdeckt.</summary>
 [HarmonyPatch(typeof(Helpers), nameof(Helpers.checkMuderAttempt))]
 internal static class HwKillCheckCanary

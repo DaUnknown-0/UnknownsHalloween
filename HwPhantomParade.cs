@@ -36,6 +36,8 @@ using UnknownsCollection;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwPhantomParade {
         private const string Folder = "phantom";
         internal static readonly Color Color = new Color(0.72f, 0.62f, 1.0f);
@@ -55,7 +57,7 @@ namespace UnknownsHalloween {
                 Duration = CustomOption.Create(2071, t, "Phantom Parade Duration", DurationLabels, On);
                 Cooldown = CustomOption.Create(2072, t, "Phantom Parade Cooldown", CooldownLabels, On);
                 Uses = CustomOption.Create(2073, t, "Phantom Parade Uses Per Game", UsesLabels, On);
-                try { Duration.selection = 2; Cooldown.selection = 2; Uses.selection = 0; } catch { }   // 30 s, 60 s, once
+                HwMechanics.DefaultTo(Duration, 2); HwMechanics.DefaultTo(Cooldown, 2);   // 30 s, 60 s; uses: once
             } catch (Exception e) { HalloweenPlugin.Logger?.LogError($"[Phantoms] options failed: {e}"); }
         }
 
@@ -282,7 +284,7 @@ namespace UnknownsHalloween {
         // ================================================================ visuals
         private static PoolablePlayer Prefab() {
             try {
-                var hud = HudManager.InstanceExists ? HudManager.Instance : null;
+                var hud = Engine.Hud;
                 if (hud != null && hud.IntroPrefab != null && hud.IntroPrefab.PlayerPrefab != null) return hud.IntroPrefab.PlayerPrefab;
             } catch { }
             try { return AccessTools.Field(AccessTools.TypeByName("TheOtherRoles.Patches.IntroCutsceneOnDestroyPatch"), "playerPrefab")?.GetValue(null) as PoolablePlayer; } catch { }
@@ -395,11 +397,11 @@ namespace UnknownsHalloween {
         private static void SetAlpha(Phantom ph, float a) {
             if (ph.Srs != null)
                 foreach (var sr in ph.Srs) {
-                    if (sr == null) continue;
-                    var c = sr.color;
-                    if (Mathf.Abs(c.a - a) > 0.003f) sr.color = new Color(c.r, c.g, c.b, a);
+                    if (!sr.Alive()) continue;
+                    var c = sr.Tint();
+                    if (Mathf.Abs(c.a - a) > 0.003f) sr.SetTint(new Color(c.r, c.g, c.b, a));
                 }
-            try { if (ph.Name != null) ph.Name.alpha = a; } catch { }
+            try { if (ph.Name.Alive()) ph.Name.alpha = a; } catch { }
         }
 
         private static void DestroyVisual(Phantom ph) {
@@ -421,11 +423,11 @@ namespace UnknownsHalloween {
             }
             var lp = PlayerControl.LocalPlayer;
             bool canTouch = HwMechanics.IsAlive(lp) && !HwMechanics.InMeeting();
-            var me = canTouch ? lp.GetTruePosition() : Vector2.zero;
+            var me = canTouch ? lp.TruePos() : Vector2.zero;
             foreach (var ph in phantoms) {
                 if (ph.Gone) continue;
                 // a lost visual (scene change, destroyed object) is rebuilt instead of leaving a hole in the parade
-                if (ph.Go == null && ph.Pp == null) { try { Spawn(ph); } catch { } }
+                if (!ph.Go.Alive() && !ph.Pp.Alive()) { try { Spawn(ph); } catch { } }
                 Place(ph, t);
                 if (!canTouch || ph.Asked || t < 0.6f) continue;
                 if ((ph.Pos - me).magnitude < 0.5f) {
@@ -451,9 +453,9 @@ namespace UnknownsHalloween {
         static class MapTickPatch {
             public static void Postfix() {
                 try {
-                    if (mapButton == null) return;
+                    if (!mapButton.Alive()) return;
                     float w = Wait();
-                    mapButton.color = running ? new Color(1f, 0.55f, 0.55f) : w != 0f ? new Color(0.5f, 0.5f, 0.5f) : Color.white;
+                    mapButton.SetTint(running ? new Color(1f, 0.55f, 0.55f) : w != 0f ? new Color(0.5f, 0.5f, 0.5f) : Color.white);
                 } catch { }
             }
         }
@@ -584,7 +586,7 @@ namespace UnknownsHalloween {
 
             internal static Sprite Frame(int i) {
                 frames ??= new Sprite[Frames];
-                if (frames[i] != null) return frames[i];
+                if (frames[i].Alive()) return frames[i];
                 frames[i] = HwArt.Get(Folder, $"phantom_mist_{i + 1}.png", 1.2f, new Vector2(0.5f, 0.3f), () => DrawMist(i));
                 return frames[i];
             }
@@ -616,8 +618,8 @@ namespace UnknownsHalloween {
                 for (int i = puffs.Count - 1; i >= 0; i--) {
                     var p = puffs[i];
                     float t = Time.time - p.Start;
-                    if (p.Sr == null || t >= Life) { if (p.Sr != null) UnityEngine.Object.Destroy(p.Sr.gameObject); puffs.RemoveAt(i); continue; }
-                    p.Sr.sprite = Frame(Mathf.Clamp((int)(t / Life * Frames), 0, Frames - 1));
+                    if (!p.Sr.Alive() || t >= Life) { if (p.Sr.Alive()) UnityEngine.Object.Destroy(p.Sr.gameObject); puffs.RemoveAt(i); continue; }
+                    p.Sr.SetSprite(Frame(Mathf.Clamp((int)(t / Life * Frames), 0, Frames - 1)));
                 }
             }
 

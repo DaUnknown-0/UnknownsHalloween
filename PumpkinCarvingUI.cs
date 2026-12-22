@@ -16,6 +16,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class PumpkinCarvingUI {
         private static string T(string en, string de) => LobbyGames.T(en, de);
         internal const float CarveSeconds = 60f;
@@ -139,8 +141,8 @@ namespace UnknownsHalloween {
         }
 
         internal static void Tick() {
-            if (carveRoot != null) CarveTick();
-            if (voteRoot != null) VoteTick();
+            if (carveRoot.Alive()) CarveTick();
+            if (voteRoot.Alive()) VoteTick();
         }
 
         private static void CarveTick() {
@@ -153,7 +155,7 @@ namespace UnknownsHalloween {
             if (Input.GetKeyDown(KeyCode.Escape)) { CloseCarve(); return; }
             bool lmb = Input.GetMouseButton(0), rmb = Input.GetMouseButton(1);
             if ((lmb || rmb) && gridRect != null
-                && RectTransformUtility.ScreenPointToLocalPointInRectangle(gridRect, Input.mousePosition, null, out Vector2 local)) {
+                && RectTransformUtility.ScreenPointToLocalPointInRectangle(gridRect, Input.mousePosition, null, out UnityEngine.Vector2 local)) {
                 var size = gridRect.rect.size;
                 // pivot top-left: x 0..w, y -h..0
                 float fx = (local.x - gridRect.rect.xMin) / size.x, fy = (gridRect.rect.yMax - local.y) / size.y;

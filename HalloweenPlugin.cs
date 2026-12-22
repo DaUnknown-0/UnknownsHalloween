@@ -40,7 +40,7 @@ public class HalloweenPlugin : BasePlugin
 {
     public const string PluginGuid = "com.daunknown.unknownshalloween";
     public const string PluginName = "Unknown's Halloween";
-    public const string PluginVersion = "1.2.1.1";
+    public const string PluginVersion = "1.2.1.2";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
     private const string AtlasGuid = "com.daunknown0.atlas";
 
@@ -165,14 +165,14 @@ internal static class HalloweenVersionDisplayPatch
     public static void Postfix(PingTracker __instance)
     {
         if (ReferenceEquals(__instance, null) || ReferenceEquals(__instance.text, null) || __instance.text.m_CachedPtr == System.IntPtr.Zero) return;   // no Unity ==: it boxes a bool per call (il2cpp heap), every frame in every mod
-        string text = __instance.text.text;
-        if (string.IsNullOrEmpty(text)) return;
+        string before = __instance.text.text;            // read once: each read makes a new string
+        if (string.IsNullOrEmpty(before)) return;
 
         cachedLine ??= $"<color=#FF7518>{HalloweenPlugin.PluginName}</color> v{VersionDisplay.Format(HalloweenPlugin.Version)}";
         UnknownsCollective.Contribute(HalloweenPlugin.PluginGuid, cachedLine);
-        text = UnknownsCollective.Render(__instance.text, text);
+        string text = UnknownsCollective.Render(__instance.text, before);
         // TMP rebuilds its mesh on every assignment, even with an identical string
-        if (!string.Equals(__instance.text.text, text, System.StringComparison.Ordinal))
+        if (!string.Equals(before, text, System.StringComparison.Ordinal))
             __instance.text.text = text;
     }
 }

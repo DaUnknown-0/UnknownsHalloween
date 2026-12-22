@@ -25,6 +25,8 @@ using TheOtherRoles;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class Masquerade {
         private const string LogPrefix = "[Halloween/Masquerade]";
         private const int BlackColor = 6;                   // the colour TOR's Camouflager uses
@@ -75,12 +77,12 @@ namespace UnknownsHalloween {
             try {
                 var ac = AmongUsClient.Instance;
                 // freeplay stays in "Joined" for the whole round
-                return ac != null && (ac.GameState == InnerNet.InnerNetClient.GameStates.Started || ac.NetworkMode == NetworkModes.FreePlay)
-                    && ShipStatus.Instance != null && PlayerControl.LocalPlayer != null;
+                return ac.Alive() && (ac.GameState == InnerNet.InnerNetClient.GameStates.Started || ac.NetworkMode == NetworkModes.FreePlay)
+                    && ShipStatus.Instance.Alive() && PlayerControl.LocalPlayer.Alive();
             } catch { return false; }
         }
 
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool InMeeting() => MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
 
         // TOR's own look overrides win while they run.
         private static bool TorLookActive(PlayerControl p) {
@@ -106,8 +108,8 @@ namespace UnknownsHalloween {
                 if (Diag && Time.time >= diagLogAt) {
                     diagLogAt = Time.time + 2f;
                     string state = "-";
-                    try { state = AmongUsClient.Instance != null ? AmongUsClient.Instance.GameState.ToString() + "/" + AmongUsClient.Instance.NetworkMode : "no client"; } catch { }
-                    HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} diag: inRound {InRound()} state {state} ship {ShipStatus.Instance != null} intro {introDone} masked {masked} assigned {assigned.Count}");
+                    try { state = AmongUsClient.Instance.Alive() ? AmongUsClient.Instance.GameState.ToString() + "/" + AmongUsClient.Instance.NetworkMode : "no client"; } catch { }
+                    HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} diag: inRound {InRound()} state {state} ship {ShipStatus.Instance.Alive()} intro {introDone} masked {masked} assigned {assigned.Count}");
                 }
                 if (!InRound()) {
                     if (masked || assigned.Count > 0) Reset();
@@ -168,17 +170,17 @@ namespace UnknownsHalloween {
 
         private static void Apply() {
             bool sameColor = On(SameColor, true);
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected) continue;
+            foreach (var p in Engine.Everyone) {
+                if (!p.Alive() || !p.Info().Alive() || p.Info().IsDead || p.Info().Disconnected) continue;
                 if (!assigned.TryGetValue(p.PlayerId, out var hatId)) {
                     if (pool == null || pool.Count == 0) continue;
                     assigned[p.PlayerId] = hatId = HatFor(p.PlayerId);
                 }
                 if (TorLookActive(p)) continue;
                 string worn = null;
-                try { worn = p.cosmetics.hat.Hat != null ? p.cosmetics.hat.Hat.ProdId : null; } catch { }
+                try { worn = p.cosmetics.hat.Hat.Alive() ? p.cosmetics.hat.Hat.ProdId : null; } catch { }
                 if (worn == hatId && masked) continue;
-                int color = sameColor ? BlackColor : p.Data.DefaultOutfit.ColorId;
+                int color = sameColor ? BlackColor : p.Info().DefaultOutfit.ColorId;
                 p.setLook("", color, hatId, "", "", "");
             }
             masked = true;
@@ -213,13 +215,13 @@ namespace UnknownsHalloween {
                 if (!masked) return;
                 try {
                     var me = PlayerControl.LocalPlayer;
-                    if (me == null || me.Data == null) return;
-                    bool meImp = me.Data.Role != null && me.Data.Role.IsImpostor;
-                    foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                        if (p == null || p == me || p.Data == null) continue;
-                        if (meImp && p.Data.Role != null && p.Data.Role.IsImpostor) continue;    // impostors know each other
-                        var t = p.cosmetics != null ? p.cosmetics.nameText : null;
-                        if (t != null && t.text.Length > 0) t.text = "";
+                    if (!me.Alive() || !me.Info().Alive()) return;
+                    bool meImp = me.Info().Role.Alive() && me.Info().Role.IsImpostor;
+                    foreach (var p in Engine.Everyone) {
+                        if (!p.Alive() || p == me || !p.Info().Alive()) continue;
+                        if (meImp && p.Info().Role.Alive() && p.Info().Role.IsImpostor) continue;    // impostors know each other
+                        var t = p.cosmetics.Alive() ? p.cosmetics.nameText : null;
+                        if (t.Alive() && t.text.Length > 0) t.text = "";
                     }
                 } catch { }
             }

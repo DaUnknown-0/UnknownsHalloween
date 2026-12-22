@@ -34,6 +34,8 @@ using static TheOtherRoles.TheOtherRoles;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     public static CustomOption AngelAttack, AngelBehaviour;
@@ -172,7 +174,7 @@ internal sealed partial class HollowmereWorld
     {
         if (_slots.Count == 0) return;
         float now = Time.time;
-        if (MeetingHud.Instance != null || ExileController.Instance != null)
+        if (MeetingHud.Instance.Alive() || ExileController.Instance.Alive())
         {
             foreach (var s in _slots) if (s.Pose != null) SetPose(s, null);
             _aggro.Clear();
@@ -238,7 +240,7 @@ internal sealed partial class HollowmereWorld
             for (int n = 0; n < players.Count; n++)
             {
                 var p = players[n];
-                if (p == null || p.Data == null || p.Data.IsDead || p.inVent || p.onLadder) continue;
+                if (!p.Alive() || !p.Info().Alive() || p.Info().IsDead || p.inVent || p.onLadder) continue;
                 if (rampage)
                 {
                     if (!RampageCanKill(p, s)) continue;
@@ -246,7 +248,7 @@ internal sealed partial class HollowmereWorld
                 else
                 {
                     if (sights[n, i] == AngelSight.Watched) continue;
-                    if (Vector2.Distance(p.GetTruePosition(), s.Pos) > AngelSmallReach) continue;
+                    if (Vector2.Distance(p.TruePos(), s.Pos) > AngelSmallReach) continue;
                 }
                 KillByAngel(p);
                 break;
@@ -258,8 +260,8 @@ internal sealed partial class HollowmereWorld
     /// den Engel ansieht, prueft der Aufrufer.</summary>
     private static bool RampageCanKill(PlayerControl p, AngelSlot s)
     {
-        if (p.inVent || p.onLadder || Vector2.Distance(p.GetTruePosition(), s.Pos) > AngelReach) return false;
-        return PointInSight(p.GetTruePosition(), s.Pos + new Vector2(0f, 0.3f), 99f, 99f, 99f);
+        if (p.inVent || p.onLadder || Vector2.Distance(p.TruePos(), s.Pos) > AngelReach) return false;
+        return PointInSight(p.TruePos(), s.Pos + new Vector2(0f, 0.3f), 99f, 99f, 99f);
     }
 
     private string SlotPose(int i)
@@ -291,7 +293,7 @@ internal sealed partial class HollowmereWorld
     /// <summary>Wie steht der Spieler zum Engel? Tote, Spieler im Vent oder auf der Leiter zaehlen als ausser Sicht.</summary>
     private static AngelSight SightOf(PlayerControl p, AngelSlot s)
     {
-        if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected || p.inVent || p.onLadder) return AngelSight.Hidden;
+        if (!p.Alive() || !p.Info().Alive() || p.Info().IsDead || p.Info().Disconnected || p.inVent || p.onLadder) return AngelSight.Hidden;
         if (!AngelInSight(p, s.Pos)) return AngelSight.Hidden;
         return LooksAway(p, s.Pos) ? AngelSight.Away : AngelSight.Watched;
     }
@@ -301,8 +303,8 @@ internal sealed partial class HollowmereWorld
     private static bool LooksAway(PlayerControl p, Vector2 angel)
     {
         bool left;
-        try { left = p.cosmetics.currentBodySprite.BodySprite.flipX; } catch { return false; }
-        float dx = angel.x - p.GetTruePosition().x;
+        try { left = p.cosmetics.currentBodySprite.BodySprite.FlipX(); } catch { return false; }
+        float dx = angel.x - p.TruePos().x;
         if (Mathf.Abs(dx) < 0.3f) return false;
         return left ? dx > 0f : dx < 0f;
     }
@@ -312,7 +314,7 @@ internal sealed partial class HollowmereWorld
     /// must not freeze angels or change another player's aggression.</summary>
     private static bool AngelInSight(PlayerControl p, Vector2 feet)
     {
-        var me = p.GetTruePosition();
+        var me = p.TruePos();
         const float halfH = 3f * 1.05f, halfW = halfH * (16f / 9f);
         float radius = CrewSightRadius() + 0.6f;
         return PointInSight(me, feet, halfW, halfH, radius) || PointInSight(me, feet + new Vector2(0f, 1.6f), halfW, halfH, radius);
@@ -325,7 +327,7 @@ internal sealed partial class HollowmereWorld
         try
         {
             var ship = ShipStatus.Instance;
-            if (ship == null) return 6f;
+            if (!ship.Alive()) return 6f;
             float lights = 1f;
             if (ship.Systems.ContainsKey(SystemTypes.Electrical))
             {
@@ -352,7 +354,7 @@ internal sealed partial class HollowmereWorld
     {
         EnsureMoveReady();
         // erst alle Blicke: schaut irgendein lebender Spieler einen Engel an, ist er fuer alle eingefroren (kein Kill)
-        var players = PlayerControl.AllPlayerControls.ToArray().Where(p => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected).ToList();
+        var players = Engine.Everyone.Where(p => p.Alive() && p.Info().Alive() && !p.Info().IsDead && !p.Info().Disconnected).ToList();
         if (_angelWatched.Length != _slots.Count) _angelWatched = new bool[_slots.Count];
         if (_slotLevel.Length != _slots.Count) { _slotLevel = new float[_slots.Count]; _slotAwake = new bool[_slots.Count]; }
         if (AngelsAsleep) { _aggro.Clear(); return; }
@@ -393,7 +395,7 @@ internal sealed partial class HollowmereWorld
                 else
                 {
                     if (sight != AngelSight.Away || aggro < AngelKillAt) continue;
-                    if (Vector2.Distance(p.GetTruePosition(), s.Pos) > AngelReach) continue;
+                    if (Vector2.Distance(p.TruePos(), s.Pos) > AngelReach) continue;
                 }
                 KillByAngel(p);
                 present.Remove(pid);
@@ -406,7 +408,7 @@ internal sealed partial class HollowmereWorld
         var alive = new List<PlayerControl>();
         var keep = new List<int>();
         for (int n = 0; n < players.Count; n++)
-            if (players[n] != null && players[n].Data != null && !players[n].Data.IsDead) { alive.Add(players[n]); keep.Add(n); }
+            if (players[n].Alive() && players[n].Info().Alive() && !players[n].Info().IsDead) { alive.Add(players[n]); keep.Add(n); }
         var s2 = new AngelSight[alive.Count, _slots.Count];
         for (int n = 0; n < alive.Count; n++)
         {
@@ -472,10 +474,10 @@ internal sealed partial class HollowmereWorld
             byte pid = p.PlayerId;
             SendAngelVictim(pid);
             MarkAngelVictim(pid);
-            bool freeplay = AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
+            bool freeplay = AmongUsClient.Instance.Alive() && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
             if (freeplay) p.MurderPlayer(p, MurderResultFlags.Succeeded);
             else Helpers.MurderPlayer(p, p, false);
-            HalloweenPlugin.Logger.LogInfo($"{LogPrefix} weeping angel sent {p.Data?.PlayerName} back in time");
+            HalloweenPlugin.Logger.LogInfo($"{LogPrefix} weeping angel sent {p.Info()?.PlayerName} back in time");
         }
         catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} angel kill failed: {e.Message}"); }
     }
@@ -487,9 +489,9 @@ internal sealed partial class HollowmereWorld
         try
         {
             var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.PlayerId != pid) return;
-            int color = lp.Data != null ? lp.Data.DefaultOutfit.ColorId : 0;
-            string scene = AngelSceneFor(lp.GetTruePosition());
+            if (!lp.Alive() || lp.PlayerId != pid) return;
+            int color = lp.Info().Alive() ? lp.Info().DefaultOutfit.ColorId : 0;
+            string scene = AngelSceneFor(lp.TruePos());
             if (!HalloweenCostumes.PlayStandaloneScene(scene, AngelSceneFrames, AngelSceneFlashes, AngelSceneHold, color))
                 HalloweenPlugin.Logger.LogInfo($"{LogPrefix} angel kill scene {scene} not delivered yet - no overlay");
         }

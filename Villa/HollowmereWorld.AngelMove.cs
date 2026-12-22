@@ -42,6 +42,8 @@ using Random = UnityEngine.Random;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     public static CustomOption AngelBreakout;
@@ -99,7 +101,14 @@ internal sealed partial class HollowmereWorld
         _sealSr = null; _sealArrows = null; _breakoutText = null;
     }
 
-    private bool MovableAngels => _slots.Any(s => s.Movable);
+    private bool MovableAngels
+    {
+        get
+        {
+            for (int i = 0; i < _slots.Count; i++) if (_slots[i].Movable) return true;
+            return false;
+        }
+    }
 
     /// <summary>Einmal in der laufenden Runde: Glass-Kollider der Engelplaetze abschalten, Laufraster bauen, eigene Kollider
     /// an die Engel haengen (jeder Client, damit die Spieler ueberall gleich an den Engeln haengen bleiben).</summary>
@@ -292,7 +301,7 @@ internal sealed partial class HollowmereWorld
         try
         {
             var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.PlayerId != pid || lp.Data == null || lp.Data.IsDead) return;
+            if (!lp.Alive() || lp.PlayerId != pid || !lp.Info().Alive() || lp.Info().IsDead) return;
             if (BlinkEffect != null && !BlinkEffect.Value) return;           // geblinzelt wird trotzdem (Host), nur ohne Bild
             _blinkStart = Time.time;
         }
@@ -305,27 +314,27 @@ internal sealed partial class HollowmereWorld
         if (_blinkStart < 0f) return;
         float t = Time.time - _blinkStart;
         float total = LidClose + LidHold + LidOpen;
-        if (t > total || MeetingHud.Instance != null)
+        if (t > total || MeetingHud.Instance.Alive())
         {
             _blinkStart = -1f;
-            if (_lidTop != null) _lidTop.gameObject.SetActive(false);
-            if (_lidBottom != null) _lidBottom.gameObject.SetActive(false);
+            if (_lidTop.Alive()) _lidTop.SetOn(false);
+            if (_lidBottom.Alive()) _lidBottom.SetOn(false);
             return;
         }
-        var hud = HudManager.InstanceExists ? HudManager.Instance : null;
+        var hud = Engine.Hud;
         var cam = Camera.main;
-        if (hud == null || cam == null) return;
-        if (_lidTop == null) { _lidTop = MakeLid(hud.transform, "AngelLidTop"); _lidBottom = MakeLid(hud.transform, "AngelLidBottom"); }
+        if (!hud.Alive() || !cam.Alive()) return;
+        if (!_lidTop.Alive()) { _lidTop = MakeLid(hud.transform, "AngelLidTop"); _lidBottom = MakeLid(hud.transform, "AngelLidBottom"); }
         float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
         float close = t < LidClose ? t / LidClose : t < LidClose + LidHold ? 1f : 1f - (t - LidClose - LidHold) / LidOpen;
         close = Mathf.SmoothStep(0f, 1f, close);
         float lidH = halfH * 1.15f;
         foreach (var (sr, sign) in new[] { (_lidTop, 1f), (_lidBottom, -1f) })
         {
-            sr.gameObject.SetActive(true);
-            sr.transform.localScale = new Vector3(halfW * 2.4f, lidH / 8f, 1f);   // Sprite ist 1x8 Einheiten
+            sr.SetOn(true);
+            sr.SetScale(new Vector3(halfW * 2.4f, lidH / 8f, 1f));   // Sprite ist 1x8 Einheiten
             float y = sign * (halfH + lidH / 2f - close * (halfH + 0.06f));
-            sr.transform.localPosition = new Vector3(0f, y, -400f);
+            sr.SetLocalPos(new Vector3(0f, y, -400f));
         }
     }
 
@@ -373,7 +382,7 @@ internal sealed partial class HollowmereWorld
             {
                 var p = players[n];
                 if (p.inVent || p.onLadder) continue;
-                var pos = p.GetTruePosition();
+                var pos = p.TruePos();
                 targets.Add(pos);
             }
             if (targets.Count == 0) continue;
@@ -429,18 +438,18 @@ internal sealed partial class HollowmereWorld
         s.Pos = to;
         foreach (var pv in s.Props)
         {
-            if (pv.Sr == null) continue;
+            if (!pv.Sr.Alive()) continue;
             var t = pv.Sr.transform;
             // Tiefe wie Atlas (SortZ: y / 1000): weiter unten = weiter vorn
-            t.position += new Vector3(delta.x, delta.y, delta.y / 1000f);
+            t.SetPos(t.Pos() + (new Vector3(delta.x, delta.y, delta.y / 1000f)));
             pv.Pos = to;
         }
-        if (s.Collider != null) s.Collider.transform.position = new Vector3(to.x, to.y, 0f);
+        if (s.Collider.Alive()) s.Collider.SetPos(new Vector3(to.x, to.y, 0f));
         try
         {
             var lp = PlayerControl.LocalPlayer;
-            if (lp == null) return;
-            float vol = Mathf.Clamp01(1f - Vector2.Distance(lp.GetTruePosition(), to) / 8f);
+            if (!lp.Alive()) return;
+            float vol = Mathf.Clamp01(1f - Vector2.Distance(lp.TruePos(), to) / 8f);
             if (vol > 0.05f) AtlasMaps.Sfx("grind", 0.35f * vol);
         }
         catch { }
@@ -457,11 +466,11 @@ internal sealed partial class HollowmereWorld
             s.Pos = s.Home;
             foreach (var pv in s.Props)
             {
-                if (pv.Sr == null) continue;
-                pv.Sr.transform.position += new Vector3(delta.x, delta.y, delta.y / 1000f);
+                if (!pv.Sr.Alive()) continue;
+                pv.Sr.SetPos(pv.Sr.Pos() + (new Vector3(delta.x, delta.y, delta.y / 1000f)));
                 pv.Pos = s.Home;
             }
-            if (s.Collider != null) s.Collider.transform.position = new Vector3(s.Home.x, s.Home.y, 0f);
+            if (s.Collider.Alive()) s.Collider.SetPos(new Vector3(s.Home.x, s.Home.y, 0f));
             s.NextJump = 0f;
         }
     }
@@ -476,7 +485,7 @@ internal sealed partial class HollowmereWorld
         for (int n = 0; n < players.Count; n++)
         {
             bool away = false, near = false;
-            var pos = players[n].GetTruePosition();
+            var pos = players[n].TruePos();
             for (int i = 0; i < _slots.Count; i++)
             {
                 if (!_slots[i].Movable) continue;
@@ -499,7 +508,7 @@ internal sealed partial class HollowmereWorld
         try
         {
             var ship = ShipStatus.Instance;
-            if (ship == null) return false;
+            if (!ship.Alive()) return false;
             foreach (var t in new[] { SystemTypes.Reactor, SystemTypes.Laboratory, SystemTypes.LifeSupp, SystemTypes.HeliSabotage })
             {
                 if (!ship.Systems.ContainsKey(t)) continue;
@@ -520,7 +529,7 @@ internal sealed partial class HollowmereWorld
         foreach (var kv in _sealHolders.ToList())
         {
             var p = Helpers.playerById(kv.Key);
-            if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected || Vector2.Distance(p.GetTruePosition(), SealPos[kv.Value]) > SealHostReach)
+            if (!p.Alive() || !p.Info().Alive() || p.Info().IsDead || p.Info().Disconnected || Vector2.Distance(p.TruePos(), SealPos[kv.Value]) > SealHostReach)
             {
                 _sealHolders.Remove(kv.Key);
                 continue;
@@ -583,9 +592,9 @@ internal sealed partial class HollowmereWorld
     {
         BlinkFrame();
         if (_breakout == 0 || !MovableAngels) { HideBreakoutHud(); return; }
-        if (MeetingHud.Instance != null || ExileController.Instance != null) { HideBreakoutHud(); return; }
+        if (MeetingHud.Instance.Alive() || ExileController.Instance.Alive()) { HideBreakoutHud(); return; }
         var lp = PlayerControl.LocalPlayer;
-        bool alive = lp != null && lp.Data != null && !lp.Data.IsDead;
+        bool alive = lp.Alive() && lp.Info().Alive() && !lp.Info().IsDead;
         if (_breakout == 1)
         {
             float left = Mathf.Max(0f, BreakoutSecs - (Time.time - _breakoutStart));
@@ -604,7 +613,7 @@ internal sealed partial class HollowmereWorld
                 }
             }
             else if (_mySeal >= 0) { SendSealHold(_mySeal, false); _mySeal = -1; }
-            UpdateArrows(alive && lp != null ? lp.GetTruePosition() : (Vector2?)null);
+            UpdateArrows(alive && lp.Alive() ? lp.TruePos() : (Vector2?)null);
         }
         else
         {
@@ -614,7 +623,7 @@ internal sealed partial class HollowmereWorld
         float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 4f);
         if (_sealSr != null)
             for (int k = 0; k < _sealSr.Length; k++)
-                if (_sealSr[k] != null) _sealSr[k].color = _mySeal == k ? new Color(0.6f, 1f, 0.7f, 1f) : new Color(1f, 0.45f + 0.2f * pulse, 0.45f, pulse);
+                if (_sealSr[k].Alive()) _sealSr[k].SetTint(_mySeal == k ? new Color(0.6f, 1f, 0.7f, 1f) : new Color(1f, 0.45f + 0.2f * pulse, 0.45f, pulse));
     }
 
     private void HoldSeal(int k)
@@ -658,7 +667,7 @@ internal sealed partial class HollowmereWorld
     {
         if (me == null)
         {
-            if (_sealArrows != null) foreach (var a in _sealArrows) if (a?.arrow != null) Object.Destroy(a.arrow);
+            if (_sealArrows != null) foreach (var a in _sealArrows) if ((a?.arrow).Alive()) Object.Destroy(a.arrow);
             _sealArrows = null;
             return;
         }
@@ -670,9 +679,9 @@ internal sealed partial class HollowmereWorld
         for (int k = 0; k < SealPos.Length; k++)
         {
             var a = _sealArrows[k];
-            if (a?.arrow == null) continue;
+            if (!(a?.arrow).Alive()) continue;
             bool near = Vector2.Distance(me.Value, SealPos[k]) < 2f;
-            if (a.arrow.activeSelf == near) a.arrow.SetActive(!near);
+            if (a.arrow.IsOn() == near) a.arrow.SetOn(!near);
             if (!near) a.Update(SealPos[k], _mySeal == k ? new Color(0.6f, 1f, 0.7f) : new Color(1f, 0.35f, 0.35f));
         }
     }
@@ -681,33 +690,33 @@ internal sealed partial class HollowmereWorld
     {
         try
         {
-            var hud = HudManager.InstanceExists ? HudManager.Instance : null;
-            if (hud == null) return;
-            if (_breakoutText == null)
+            var hud = Engine.Hud;
+            if (!hud.Alive()) return;
+            if (!_breakoutText.Alive())
             {
                 var go = new GameObject("Hollowmere_BreakoutHud") { layer = 5 };
                 go.transform.SetParent(hud.transform, false);
-                go.transform.localPosition = new Vector3(0f, 2.25f, -5f);   // unter Atlas' Krisenzeile (2,55)
+                go.SetLocalPos(new Vector3(0f, 2.25f, -5f));   // unter Atlas' Krisenzeile (2,55)
                 _breakoutText = go.AddComponent<TextMeshPro>();
                 var src = hud.GetComponentInChildren<TextMeshPro>(true);
-                if (src != null) { _breakoutText.font = src.font; _breakoutText.fontSharedMaterial = src.fontSharedMaterial; }
+                if (src.Alive()) { _breakoutText.font = src.font; _breakoutText.fontSharedMaterial = src.fontSharedMaterial; }
                 _breakoutText.fontSize = 2.0f;   // schmal genug, dass die Aufgabenliste links frei bleibt (Autotest 25.10.)
                 _breakoutText.alignment = TextAlignmentOptions.Center;
                 _breakoutText.enableWordWrapping = false;
                 _breakoutText.rectTransform.sizeDelta = new Vector2(10f, 1f);
                 var mr = go.GetComponent<MeshRenderer>();
-                if (mr != null) mr.sortingOrder = 500;
+                if (mr.Alive()) mr.sortingOrder = 500;
             }
             if (_breakoutText.text != line) _breakoutText.text = line;
             _breakoutText.color = color;
-            if (!_breakoutText.gameObject.activeSelf) _breakoutText.gameObject.SetActive(true);
+            if (!_breakoutText.IsOn()) _breakoutText.SetOn(true);
         }
         catch { }
     }
 
     private void HideBreakoutHud()
     {
-        try { if (_breakoutText != null && _breakoutText.gameObject.activeSelf) _breakoutText.gameObject.SetActive(false); } catch { }
+        try { if (_breakoutText.Alive() && _breakoutText.IsOn()) _breakoutText.SetOn(false); } catch { }
         if (_breakout == 0 && _sealArrows != null) UpdateArrows(null);
     }
 
@@ -940,13 +949,13 @@ internal sealed partial class HollowmereWorld
         [HarmonyPriority(Priority.Last)]
         public static void Postfix(EmergencyMinigame __instance)
         {
-            if (!AngelEmergencyBlocked || __instance == null) return;
+            if (!AngelEmergencyBlocked || !__instance.Alive()) return;
             try
             {
                 __instance.StatusText.text = TranslationController.Instance.GetString(StringNames.EmergencyDuringCrisis, Array.Empty<Il2CppSystem.Object>());
                 __instance.NumberText.text = string.Empty;
-                __instance.ClosedLid.gameObject.SetActive(true);
-                __instance.OpenLid.gameObject.SetActive(false);
+                __instance.ClosedLid.SetOn(true);
+                __instance.OpenLid.SetOn(false);
                 __instance.ButtonActive = false;
             }
             catch { }

@@ -29,6 +29,8 @@ using HarmonyLib;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwLookMeeting {
         private const string Folder = "meeting";
 
@@ -287,8 +289,8 @@ namespace UnknownsHalloween {
 
         internal static void ExileTick() {
             var ec = ExileController.Instance;
-            if (ec == null) { seenExile = null; return; }
-            if (ec == seenExile) return;
+            if (!ec.Alive()) { seenExile = null; return; }
+            if (seenExile.Alive() && ec.Pointer == seenExile.Pointer) return;
             seenExile = ec;
             if (!HwLook.LookEnabled) return;
             try { Rewrite(ec, CandyBowlEject.Playing == ec); } catch (Exception e) { HwLook.Warn($"exile line failed: {e.Message}"); }

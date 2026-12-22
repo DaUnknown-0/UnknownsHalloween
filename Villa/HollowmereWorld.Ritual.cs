@@ -23,6 +23,8 @@ using Object = UnityEngine.Object;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     internal const byte SubRitualFirst = 30;
@@ -30,7 +32,8 @@ internal sealed partial class HollowmereWorld
     private const byte SubRitualStart = 31;        // -          Host -> alle
     private const byte SubRitualVictim = 32;       // [spieler]  Host -> alle, vor dem Kill
 
-    private static readonly Vector2 RitualCenter = new(0f, 9.8f);
+    private static readonly UnityEngine.Vector2 RitualCenter = new(0f, 9.8f);      // read by name (DuoTest)
+    private static readonly Vector2 RitualAt = RitualCenter;
     private const float RitualScale = 0.85f;
     private const float StarRx = 1.52f * RitualScale, StarRy = 1.216f * RitualScale;   // Sternspitzen
     private const float KillRx = 1.1f * RitualScale, KillRy = 0.88f * RitualScale;     // Todeszone (innerer Kreis)
@@ -66,13 +69,13 @@ internal sealed partial class HollowmereWorld
 
         var floor = new GameObject("RitualPentagram") { layer = layer };
         floor.transform.SetParent(_ritualRoot, false);
-        floor.transform.localPosition = new Vector3(RitualCenter.x, RitualCenter.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.4f);
+        floor.transform.localPosition = new Vector3(RitualAt.x, RitualAt.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.4f);
         floor.AddComponent<SpriteRenderer>().sprite = _pentagramSprite;
 
         for (int k = 0; k < 5; k++)
         {
             float a = Mathf.PI / 2f + k * 2f * Mathf.PI * 2f / 5f;
-            _ritualCandlePos[k] = RitualCenter + new Vector2(StarRx * Mathf.Cos(a), StarRy * Mathf.Sin(a));
+            _ritualCandlePos[k] = RitualAt + new Vector2(StarRx * Mathf.Cos(a), StarRy * Mathf.Sin(a));
             var go = new GameObject($"RitualCandle_{k}") { layer = layer };
             go.transform.SetParent(_ritualRoot, false);
             go.transform.localPosition = new Vector3(_ritualCandlePos[k].x, _ritualCandlePos[k].y, GraveyardWorld.Depth(_ritualCandlePos[k].y));
@@ -106,9 +109,9 @@ internal sealed partial class HollowmereWorld
 
     private void RitualTick()
     {
-        if (_ritualRoot == null) return;
+        if (!_ritualRoot.Alive()) return;
         float now = Time.time;
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        bool meeting = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
         if (meeting && !_ritualMeeting)
         {
             for (int k = 0; k < 5; k++) SetRitualLit(k, false);
@@ -124,9 +127,9 @@ internal sealed partial class HollowmereWorld
         int fi = (int)(now * GraveyardWorld.Fps);
         for (int k = 0; k < 5; k++)
         {
-            if (_ritualLit[k] && _ritualCandleSr[k] != null && on != null && on.Length > 0) _ritualCandleSr[k].sprite = on[(fi + k * 3) % on.Length];
-            if (_ritualLit[k] && _ritualCandleGlow[k] != null)
-                _ritualCandleGlow[k].color = new Color(1f, 1f, 1f, 0.8f + 0.2f * Mathf.Sin(now * 9f + k * 1.7f));
+            if (_ritualLit[k] && _ritualCandleSr[k].Alive() && on != null && on.Length > 0) _ritualCandleSr[k].SetSprite(on[(fi + k * 3) % on.Length]);
+            if (_ritualLit[k] && _ritualCandleGlow[k].Alive())
+                _ritualCandleGlow[k].SetTint(new Color(1f, 1f, 1f, 0.8f + 0.2f * Mathf.Sin(now * 9f + k * 1.7f)));
         }
 
         if (_ritualStart >= 0f)
@@ -147,7 +150,7 @@ internal sealed partial class HollowmereWorld
     private void OfferRitualCandle()
     {
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null || lp.Data.IsDead) return;
+        if (!lp.Alive() || !lp.Info().Alive() || lp.Info().IsDead) return;
         for (int k = 0; k < 5; k++)
         {
             if (_ritualLit[k] || !AtlasMaps.CanReach(_ritualCandlePos[k], RitualCandleReach)) continue;
@@ -161,7 +164,7 @@ internal sealed partial class HollowmereWorld
     {
         if (_ritualLit[idx] || _ritualStart >= 0f || SummonRunning) return;
         SetRitualLit(idx, true);
-        if (AmHost && PlayerControl.LocalPlayer != null) SummonCandleLit(idx, PlayerControl.LocalPlayer.PlayerId);
+        if (AmHost && PlayerControl.LocalPlayer.Alive()) SummonCandleLit(idx, PlayerControl.LocalPlayer.PlayerId);
         SendRitual(SubRitualCandle, w => w.Write((byte)idx));
         HostCheckRitual();
     }
@@ -171,12 +174,12 @@ internal sealed partial class HollowmereWorld
         if (idx < 0 || idx >= 5 || _ritualLit[idx] == lit) return;
         _ritualLit[idx] = lit;
         var on = GraveyardWorld._candleOn;
-        if (_ritualCandleSr[idx] != null) _ritualCandleSr[idx].sprite = lit && on != null && on.Length > 0 ? on[0] : GraveyardWorld._candleOff;
-        if (_ritualCandleGlow[idx] != null) _ritualCandleGlow[idx].gameObject.SetActive(lit);
+        if (_ritualCandleSr[idx].Alive()) _ritualCandleSr[idx].SetSprite(lit && on != null && on.Length > 0 ? on[0] : GraveyardWorld._candleOff);
+        if (_ritualCandleGlow[idx].Alive()) _ritualCandleGlow[idx].SetOn(lit);
         if (lit)
         {
             float vol = 0f;
-            try { var lp = PlayerControl.LocalPlayer; if (lp != null) vol = Mathf.Clamp01(1f - Vector2.Distance(lp.GetTruePosition(), _ritualCandlePos[idx]) / 9f); } catch { }
+            try { var lp = PlayerControl.LocalPlayer; if (lp.Alive()) vol = Mathf.Clamp01(1f - Vector2.Distance(lp.TruePos(), _ritualCandlePos[idx]) / 9f); } catch { }
             if (vol > 0.02f) AtlasMaps.Sfx("click", 0.7f * vol);
         }
     }
@@ -199,7 +202,7 @@ internal sealed partial class HollowmereWorld
         {
             var g = new GameObject("RitualFloorGlow") { layer = layer };
             g.transform.SetParent(_ritualRoot, false);
-            g.transform.localPosition = new Vector3(RitualCenter.x, RitualCenter.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.5f);
+            g.transform.localPosition = new Vector3(RitualAt.x, RitualAt.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.5f);
             g.transform.localScale = new Vector3(RitualScale, RitualScale, 1f);
             _ritualFloorGlow = g.AddComponent<SpriteRenderer>();
             _ritualFloorGlow.sprite = GraveyardWorld._floorGlowSprite;
@@ -208,7 +211,7 @@ internal sealed partial class HollowmereWorld
         {
             var d = new GameObject("RitualDemon") { layer = layer };
             d.transform.SetParent(_ritualRoot, false);
-            var feet = RitualCenter + new Vector2(0f, -0.25f * RitualScale);
+            var feet = RitualAt + new Vector2(0f, -0.25f * RitualScale);
             d.transform.localPosition = new Vector3(feet.x, feet.y, GraveyardWorld.Depth(feet.y));
             _demonSr = d.AddComponent<SpriteRenderer>();
         }
@@ -221,7 +224,7 @@ internal sealed partial class HollowmereWorld
 
     private void AnimateDemon(float t)
     {
-        if (_demonSr == null) return;
+        if (!_demonSr.Alive()) return;
         var rise = GraveyardWorld._rise; var idle = GraveyardWorld._idle; var sink = GraveyardWorld._sink;
         Sprite s = null;
         int f = (int)(t * GraveyardWorld.Fps);
@@ -229,12 +232,12 @@ internal sealed partial class HollowmereWorld
         if (f < nRise) s = rise[f];
         else if (t <= RitualSecs) s = idle != null && idle.Length > 0 ? idle[(f - nRise) % idle.Length] : (nRise > 0 ? rise[nRise - 1] : null);
         else if (nSink > 0) s = sink[Mathf.Min(nSink - 1, (int)((t - RitualSecs) * GraveyardWorld.Fps))];
-        _demonSr.sprite = s;
-        if (_ritualFloorGlow != null)
+        _demonSr.SetSprite(s);
+        if (_ritualFloorGlow.Alive())
         {
             float pulse = 0.75f + 0.25f * Mathf.Sin(t * 7f);
             float fade = t <= RitualSecs ? Mathf.Clamp01(t / 0.4f) : Mathf.Clamp01(1f - (t - RitualSecs) / 0.6f);
-            _ritualFloorGlow.color = new Color(1f, 1f, 1f, pulse * fade);
+            _ritualFloorGlow.SetTint(new Color(1f, 1f, 1f, pulse * fade));
         }
     }
 
@@ -253,7 +256,7 @@ internal sealed partial class HollowmereWorld
 
     private static bool InsideRitualCircle(Vector2 p)
     {
-        float dx = (p.x - RitualCenter.x) / KillRx, dy = (p.y - RitualCenter.y) / KillRy;
+        float dx = (p.x - RitualAt.x) / KillRx, dy = (p.y - RitualAt.y) / KillRy;
         return dx * dx + dy * dy <= 1f;
     }
 

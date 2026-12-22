@@ -24,6 +24,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwLookGhosts {
         private const string Folder = "ghosts";
         private static readonly HashSet<string> Props = new() { "pumpkin", "reaper", "vampire", "medusa", "spider", "freddy", "jason", "ghostface", "xenomorph" };
@@ -69,24 +71,26 @@ namespace UnknownsHalloween {
         /// <summary>From the UC tick (HudManager.Update).</summary>
         internal static void Tick() {
             if (!HwMechanics.InRound()) { if (ghosts.Count > 0 || alive.Count > 0) Reset(); return; }
-            bool on = HwLook.GhostsEnabled;
             // deaths: alive -> dead transitions, the costume at that moment
             if (Time.time >= nextScan) {
                 nextScan = Time.time + 0.2f;
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                    if (p == null || p.Data == null) continue;
+                foreach (var p in Engine.Everyone) {
+                    if (!p.Alive()) continue;
+                    var info = p.Info();
+                    if (!info.Alive()) continue;
                     byte id = p.PlayerId;
-                    if (!p.Data.IsDead) { alive.Add(id); if (ghosts.ContainsKey(id)) Drop(id); continue; }
+                    if (!info.IsDead) { alive.Add(id); if (ghosts.ContainsKey(id)) Drop(id); continue; }
                     if (!alive.Remove(id) || ghosts.ContainsKey(id)) continue;
                     string key = HalloweenCostumes.CostumeKeyOfHat(WornHat(p));
                     if (key == null || !Props.Contains(key)) continue;
                     ghosts[id] = new Ghost { Key = key };
-                    HwLook.Log($"{p.Data.PlayerName} died as {key}");
+                    HwLook.Log($"{p.Info().PlayerName} died as {key}");
                 }
             }
             if (ghosts.Count == 0) { DiagShown = 0; return; }
+            bool on = HwLook.GhostsEnabled;
             var me = PlayerControl.LocalPlayer;
-            bool iAmDead = me != null && me.Data != null && me.Data.IsDead;
+            bool iAmDead = me.Alive() && me.Info().Alive() && me.Info().IsDead;
             bool meeting = HwMechanics.InMeeting();
             int shown = 0;
             bool anyShown = on && iAmDead && !meeting;   // the living never see them: no lookup for them
@@ -94,10 +98,10 @@ namespace UnknownsHalloween {
                 var g = kv.Value;
                 PlayerControl p = null;
                 if (anyShown) try { p = TheOtherRoles.Helpers.playerById(kv.Key); } catch { }
-                bool show = on && iAmDead && !meeting && p != null && p.Data != null && p.Data.IsDead && p.Visible && !p.inVent;
+                bool show = on && iAmDead && !meeting && p.Alive() && p.Info().Alive() && p.Info().IsDead && p.Visible && !p.inVent;
                 if (show) show = Ensure(p, g);
-                if (g.R != null) {
-                    if (g.R.enabled != show) g.R.enabled = show;
+                if (g.R.Alive()) {
+                    if (g.R.IsEnabled() != show) g.R.SetEnabled(show);
                     if (show) { Follow(p, g.R); shown++; }
                 }
             }
@@ -105,7 +109,7 @@ namespace UnknownsHalloween {
         }
 
         private static void Drop(byte id) {
-            if (ghosts.TryGetValue(id, out var g) && g.R != null) { try { UnityEngine.Object.Destroy(g.R.gameObject); } catch { } }
+            if (ghosts.TryGetValue(id, out var g) && g.R.Alive()) { try { UnityEngine.Object.Destroy(g.R.gameObject); } catch { } }
             ghosts.Remove(id);
         }
 
@@ -132,13 +136,13 @@ namespace UnknownsHalloween {
             try { refR = p.cosmetics.hat.FrontLayer; } catch { }
             SpriteRenderer body = null;
             try { body = p.cosmetics.currentBodySprite.BodySprite; } catch { }
-            var src = refR != null && refR.gameObject.activeInHierarchy ? refR : body;
-            if (src == null) return;
+            var src = refR.Alive() && refR.IsInScene() ? refR : body;
+            if (!src.Alive()) return;
             if (sr.gameObject.layer != src.gameObject.layer) sr.gameObject.layer = src.gameObject.layer;
             sr.sortingLayerID = src.sortingLayerID;
             sr.sortingOrder = src.sortingOrder + 1;
-            bool flip = body != null ? body.flipX : src.flipX;
-            if (sr.flipX != flip) sr.flipX = flip;
+            bool flip = body.Alive() ? body.FlipX() : src.FlipX();
+            if (sr.FlipX() != flip) sr.SetFlipX(flip);
         }
     }
 }

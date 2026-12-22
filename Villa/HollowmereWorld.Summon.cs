@@ -38,6 +38,8 @@ using Being = UnknownsHalloween.SummonBeing;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     public static CustomOption Summoning, UnreadSummonOutcome;
@@ -58,7 +60,8 @@ internal sealed partial class HollowmereWorld
     private const float SummonSecs = 25f, GhostSecs = 4f, DemonReach = 1.7f, PoisonDelay = 6f, ReadReach = 1.0f;
 
     // Buecher (Weltmeter): Lesetisch der Long Library, Regal im Arbeitszimmer (nur Hard)
-    private static readonly Vector2 BookMain = new(5.5f - 17f, 14f - 17.25f);
+    private static readonly UnityEngine.Vector2 BookMain = new(5.5f - 17f, 14f - 17.25f);      // read by name (DuoTest)
+    private static readonly Vector2 BookAt = BookMain;
     private static readonly Vector2 BookHidden = new(32.3f - 17f, 14f - 19.15f);
 
     private static int SummonMode { get { try { return Summoning == null ? 0 : Summoning.getSelection(); } catch { return 0; } } }   // 0 Easy, 1 Hard, 2 Off
@@ -156,7 +159,7 @@ internal sealed partial class HollowmereWorld
         {
             var g = new GameObject("SummonGlow") { layer = layer };
             g.transform.SetParent(_ritualRoot, false);
-            g.transform.localPosition = new Vector3(RitualCenter.x, RitualCenter.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.5f);
+            g.transform.localPosition = new Vector3(RitualAt.x, RitualAt.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.5f);
             g.transform.localScale = new Vector3(RitualScale, RitualScale, 1f);
             _beingGlow = g.AddComponent<SpriteRenderer>();
             _beingGlow.sprite = GraveyardWorld._floorGlowSprite;
@@ -165,7 +168,7 @@ internal sealed partial class HollowmereWorld
         {
             var d = new GameObject("SummonBeing") { layer = layer };
             d.transform.SetParent(_ritualRoot, false);
-            var feet = RitualCenter + new Vector2(0f, -0.2f);
+            var feet = RitualAt + new Vector2(0f, -0.2f);
             d.transform.localPosition = new Vector3(feet.x, feet.y, GraveyardWorld.Depth(feet.y));
             _beingSr = d.AddComponent<SpriteRenderer>();
         }
@@ -193,7 +196,7 @@ internal sealed partial class HollowmereWorld
         if (ArmorBlessed.Count > 0) HwKillCheckGuard.Watch("the armour");
         if (_poisoned.Count > 0 && AmHost)
         {
-            bool meeting = MeetingHud.Instance != null;
+            bool meeting = MeetingHud.Instance.Alive();
             for (int i = _poisoned.Count - 1; i >= 0; i--)
                 if (meeting || now >= _poisoned[i].At) { var pid = _poisoned[i].Pid; _poisoned.RemoveAt(i); HostKill(pid, 1, false); }
         }
@@ -202,31 +205,31 @@ internal sealed partial class HollowmereWorld
         float dur = _being == Being.Ghost ? GhostSecs : SummonSecs;
         // Aufstieg 1 s (von unten aufgerichtet), sanftes Schweben, am Ende 1 s Absinken
         float rise = Mathf.Clamp01(t / 1f), sink = Mathf.Clamp01((t - dur) / 1f);
-        if (_beingSr != null)
+        if (_beingSr.Alive())
         {
             float k = rise * (1f - sink);
-            _beingSr.transform.localScale = new Vector3(1f, Mathf.Max(0.01f, k), 1f);
+            _beingSr.SetScale(new Vector3(1f, Mathf.Max(0.01f, k), 1f));
             float bob = _being == Being.Mephisto || _being == Being.Ghost || _being == Being.Bobby ? 0.08f * Mathf.Sin(t * 2.2f) : 0f;
-            var feet = RitualCenter + new Vector2(0f, -0.2f + bob);
-            _beingSr.transform.localPosition = new Vector3(feet.x, feet.y, GraveyardWorld.Depth(RitualCenter.y - 0.2f));
+            var feet = RitualAt + new Vector2(0f, -0.2f + bob);
+            _beingSr.SetLocalPos(new Vector3(feet.x, feet.y, GraveyardWorld.Depth(RitualAt.y - 0.2f)));
         }
-        if (_beingGlow != null)
+        if (_beingGlow.Alive())
         {
             var c = BeingGlow[(int)_being];
-            _beingGlow.color = new Color(c.r, c.g, c.b, (0.7f + 0.3f * Mathf.Sin(t * 6f)) * rise * (1f - sink));
+            _beingGlow.SetTint(new Color(c.r, c.g, c.b, (0.7f + 0.3f * Mathf.Sin(t * 6f)) * rise * (1f - sink)));
         }
-        if (_being == Being.Castiel && _wingShadow != null)
-            _wingShadow.color = new Color(0f, 0f, 0f, 0.55f * Mathf.Clamp01(t / 0.6f) * Mathf.Clamp01((2.6f - t) / 0.8f));
+        if (_being == Being.Castiel && _wingShadow.Alive())
+            _wingShadow.SetTint(new Color(0f, 0f, 0f, 0.55f * Mathf.Clamp01(t / 0.6f) * Mathf.Clamp01((2.6f - t) / 0.8f)));
         if (_being <= Being.Mephisto && (_being == Being.Diablo || _being == Being.Baal) && now >= _nextFireFx)
         {
             _nextFireFx = now + 0.12f;
-            Spawn(_puffSprite ??= PaintPuff(), RitualCenter + new Vector2(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(-0.3f, 0.2f)),
+            Spawn(_puffSprite ??= PaintPuff(), RitualAt + new Vector2(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(-0.3f, 0.2f)),
                 new Vector2(0f, 0.9f), new Color(1f, 0.45f, 0.1f, 0.8f));
         }
         if (_being == Being.Cthulhu && now >= _nextFireFx)
         {
             _nextFireFx = now + 0.4f;
-            CthulhuFire(RitualCenter + new Vector2(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(-0.2f, 0.2f)));
+            CthulhuFire(RitualAt + new Vector2(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(-0.2f, 0.2f)));
         }
         if (AmHost && _demonKillsLeft > 0 && t > 1f && t < dur && now >= _nextDemonKill)
         {
@@ -288,7 +291,7 @@ internal sealed partial class HollowmereWorld
             if (_demonKillsLeft <= 0) return;
             if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected || p.inVent) continue;
             if (DixiProtects(p)) continue;   // 05.11.: im Dixi versteckt
-            if (Vector2.Distance(p.GetTruePosition(), RitualCenter) > DemonReach) continue;
+            if (Vector2.Distance(p.GetTruePosition(), RitualAt) > DemonReach) continue;
             if (_poisoned.Any(x => x.Pid == p.PlayerId)) continue;
             _demonKillsLeft--;
             if (PactProtected.Remove(p.PlayerId))
@@ -384,7 +387,7 @@ internal sealed partial class HollowmereWorld
 
     private void SummonMeetingTick()
     {
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        bool meeting = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
         if (meeting && !_summonMeeting)
         {
             ArmorBlessed.Clear();                                          // Ruestung bis zum naechsten Meeting
@@ -607,33 +610,33 @@ internal sealed partial class HollowmereWorld
         foreach (var pid in _pendingBodies.Keys.ToList())
         {
             var (kind, at) = _pendingBodies[pid];
-            var b = bodies.FirstOrDefault(x => x != null && x.ParentId == pid);
-            if (b == null) { if (now - at > 6f) _pendingBodies.Remove(pid); continue; }
+            var b = bodies.FirstOrDefault(x => x.Alive() && x.ParentId == pid);
+            if (!b.Alive()) { if (now - at > 6f) _pendingBodies.Remove(pid); continue; }
             _pendingBodies.Remove(pid);
             try
             {
                 if (kind == 0 || kind == 4)
                 {
-                    foreach (var sr in b.GetComponentsInChildren<SpriteRenderer>()) if (sr != null) sr.color = new Color(0.2f, 0.16f, 0.14f, sr.color.a);
+                    foreach (var sr in b.GetComponentsInChildren<SpriteRenderer>()) if (sr.Alive()) sr.SetTint(new Color(0.2f, 0.16f, 0.14f, sr.Tint().a));
                     for (int i = 0; i < 10; i++)
-                        Spawn(_puffSprite ??= PaintPuff(), (Vector2)b.transform.position + new Vector2(UnityEngine.Random.Range(-0.3f, 0.3f), 0.1f),
+                        Spawn(_puffSprite ??= PaintPuff(), (Vector2)b.Pos() + new Vector2(UnityEngine.Random.Range(-0.3f, 0.3f), 0.1f),
                             new Vector2(UnityEngine.Random.Range(-0.1f, 0.1f), 0.5f), new Color(0.25f, 0.25f, 0.25f, 0.7f), i * 0.35f, 2.5f);
                 }
                 else if (kind == 1)
                 {
-                    foreach (var sr in b.GetComponentsInChildren<SpriteRenderer>()) if (sr != null) sr.color = new Color(0.55f, 0.9f, 0.45f, sr.color.a);
+                    foreach (var sr in b.GetComponentsInChildren<SpriteRenderer>()) if (sr.Alive()) sr.SetTint(new Color(0.55f, 0.9f, 0.45f, sr.Tint().a));
                 }
                 else if (kind == 2 && _splitTop.TryGetValue(pid, out var top))
                 {
                     var go = new GameObject("SplitTop") { layer = b.gameObject.layer };
                     go.transform.SetParent(b.transform, false);
-                    go.transform.localPosition = new Vector3(0.62f, 0.05f, -0.0005f);
-                    go.transform.localEulerAngles = new Vector3(0f, 0f, -78f);
+                    go.SetLocalPos(new Vector3(0.62f, 0.05f, -0.0005f));
+                    go.SetLocalRot(Quaternion.Euler(new Vector3(0f, 0f, -78f)));
                     var sr = go.AddComponent<SpriteRenderer>();
-                    sr.sprite = top;
-                    if (_splitMat.TryGetValue(pid, out var m) && m != null) sr.material = m;
-                    var p = PlayerControl.AllPlayerControls.ToArray().FirstOrDefault(x => x != null && x.PlayerId == pid);
-                    if (p != null && p.Data != null) PlayerMaterial.SetColors(p.Data.DefaultOutfit.ColorId, sr);
+                    sr.SetSprite(top);
+                    if (_splitMat.TryGetValue(pid, out var m) && m.Alive()) sr.material = m;
+                    var p = Engine.Everyone.FirstOrDefault(x => x.Alive() && x.PlayerId == pid);
+                    if (p.Alive() && p.Info().Alive()) PlayerMaterial.SetColors(p.Info().DefaultOutfit.ColorId, sr);
                 }
             }
             catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} body look failed: {e.Message}"); }
@@ -647,7 +650,7 @@ internal sealed partial class HollowmereWorld
         _flickerUntil = Time.time + 2.6f;                                  // Sicht flackert, Scheinwerfer gehen aus (Uhr-Mechanik)
         foreach (var pv in _candles)
         {
-            if (Vector2.Distance(pv.Pos, RitualCenter) > 9f) continue;
+            if (Vector2.Distance(pv.Pos, RitualAt) > 9f) continue;
             for (int i = 0; i < 12; i++)
                 Spawn(_sparkSprite ??= PaintSpark(), pv.Pos + new Vector2(0f, 1.2f),
                     new Vector2(UnityEngine.Random.Range(-1.6f, 1.6f), UnityEngine.Random.Range(-0.4f, 1.8f)), new Color(1f, 0.9f, 0.55f), 0.55f + i * 0.02f, 0.8f, true);
@@ -657,7 +660,7 @@ internal sealed partial class HollowmereWorld
             var go = new GameObject("CastielWings") { layer = _root.gameObject.layer };
             go.transform.SetParent(_ritualRoot, false);
             // an der Nordwand hinter dem Kreis (Kamin), ueber allem im Raum
-            go.transform.localPosition = new Vector3(RitualCenter.x, RitualCenter.y + 2.7f, GraveyardWorld.Depth(RitualCenter.y - 3f));
+            go.transform.localPosition = new Vector3(RitualAt.x, RitualAt.y + 2.7f, GraveyardWorld.Depth(RitualAt.y - 3f));
             _wingShadow = go.AddComponent<SpriteRenderer>();
             _wingShadow.sprite = _wingSprite ??= PaintWings();
         }
@@ -685,17 +688,17 @@ internal sealed partial class HollowmereWorld
         for (int i = _fx.Count - 1; i >= 0; i--)
         {
             var (sr, born, v) = _fx[i];
-            if (sr == null) { _fx.RemoveAt(i); continue; }
+            if (!sr.Alive()) { _fx.RemoveAt(i); continue; }
             var (life, c, grav) = _fxLife.TryGetValue(sr.GetInstanceID(), out var l) ? l : (1.2f, Color.white, false);
             float t = now - born;
             if (t < 0f) continue;
             if (t > life) { _fxLife.Remove(sr.GetInstanceID()); Object.Destroy(sr.gameObject); _fx.RemoveAt(i); continue; }
             var vv = grav ? new Vector2(v.x, v.y - 4f * t) : v;
-            sr.transform.localPosition += (Vector3)(vv * Time.deltaTime);
+            sr.SetLocalPos(sr.LocalPos() + ((Vector3)(vv * Time.deltaTime)));
             float a = Mathf.Clamp01(t / 0.1f) * Mathf.Clamp01((life - t) / (life * 0.6f));
-            sr.color = new Color(c.r, c.g, c.b, c.a * a);
+            sr.SetTint(new Color(c.r, c.g, c.b, c.a * a));
             float sc = grav ? 1f : 1f + t * 0.8f;
-            sr.transform.localScale = new Vector3(sc, sc, 1f);
+            sr.SetScale(new Vector3(sc, sc, 1f));
         }
     }
 
@@ -754,7 +757,7 @@ internal sealed partial class HollowmereWorld
             if (clip == null) return;
             float vol = 1f;
             var lp = PlayerControl.LocalPlayer;
-            if (lp != null) vol = Mathf.Clamp01(1.15f - Vector2.Distance(lp.GetTruePosition(), RitualCenter) / 18f);
+            if (lp != null) vol = Mathf.Clamp01(1.15f - Vector2.Distance(lp.GetTruePosition(), RitualAt) / 18f);
             if (vol <= 0.05f) return;
             if (SoundManager.Instance != null) SoundManager.Instance.PlaySound(clip, false, vol);
         }
@@ -845,17 +848,17 @@ internal sealed partial class HollowmereWorld
 
     private void OfferBooks()
     {
-        if (SummonMode == 2 || _bookRoot != null) return;
+        if (SummonMode == 2 || _bookRoot.Alive()) return;
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null || lp.Data.IsDead) return;
-        if (AtlasMaps.CanReach(BookMain, ReadReach)) { AtlasMaps.OfferUse("READ", "task_villa_btn_secret.png", () => RequestRead(0)); return; }
+        if (!lp.Alive() || !lp.Info().Alive() || lp.Info().IsDead) return;
+        if (AtlasMaps.CanReach(BookAt, ReadReach)) { AtlasMaps.OfferUse("READ", "task_villa_btn_secret.png", () => RequestRead(0)); return; }
         if (SummonMode == 1 && AtlasMaps.CanReach(BookHidden, ReadReach)) AtlasMaps.OfferUse("READ", "task_villa_btn_secret.png", () => RequestRead(1));
     }
 
     private void RequestRead(byte book)
     {
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null) return;
+        if (!lp.Alive()) return;
         if (AmHost) { HostRead(lp.PlayerId, book); return; }
         SendRitual(SubRead, w => w.Write(book));
     }
@@ -881,7 +884,7 @@ internal sealed partial class HollowmereWorld
     private void SecretTaskTick()
     {
         var lp = PlayerControl.LocalPlayer;
-        if (_secretTaskAdded || lp == null || !Readers.Contains(lp.PlayerId) || lp.myTasks == null) return;
+        if (_secretTaskAdded || !lp.Alive() || !Readers.Contains(lp.PlayerId) || lp.myTasks == null) return;
         _secretTaskAdded = true;
         try
         {
@@ -1114,7 +1117,7 @@ internal sealed partial class HollowmereWorld
 
     private void BookTick()
     {
-        if (_bookRoot == null) { OfferBooks(); return; }
+        if (!_bookRoot.Alive()) { OfferBooks(); return; }
         bool dead = PlayerControl.LocalPlayer?.Data?.IsDead ?? true;
         if (Input.GetKeyDown(KeyCode.Escape) || dead) { CloseBook(); return; }
         if (_bookForImpostor != IsImpostor(PlayerControl.LocalPlayer)) { CloseBook(); return; }
@@ -1124,7 +1127,7 @@ internal sealed partial class HollowmereWorld
 
     private void Flip(int d)
     {
-        if (_bookRoot == null) return;
+        if (!_bookRoot.Alive()) return;
         int n = Mathf.Clamp(_bookPage + d, 0, _pages.Count - 1);
         if (n == _bookPage) return;
         _bookPage = n;
@@ -1134,10 +1137,10 @@ internal sealed partial class HollowmereWorld
 
     private void CloseBook()
     {
-        if (_bookRoot == null) return;
+        if (!_bookRoot.Alive()) return;
         Object.Destroy(_bookRoot);
         _bookRoot = null;
-        try { if (PlayerControl.LocalPlayer != null) PlayerControl.LocalPlayer.moveable = true; } catch { }
+        try { if (PlayerControl.LocalPlayer.Alive()) PlayerControl.LocalPlayer.moveable = true; } catch { }
     }
 
     /// <summary>Aufgeschlagenes Buch als Bild: zwei Pergamentseiten mit Falz und gealterten Raendern (900 x 520).</summary>
@@ -1173,7 +1176,7 @@ internal sealed partial class HollowmereWorld
         switch (_diagStep)
         {
             case 0:
-                try { lp.NetTransform.RpcSnapTo(BookMain); } catch { }
+                try { lp.NetTransform.RpcSnapTo(BookAt); } catch { }
                 _diagStep = 1; _diagAt = Time.time + 1f; return;
             case 1:
                 RequestRead(0);
@@ -1189,7 +1192,7 @@ internal sealed partial class HollowmereWorld
                 _diagStep = 5; _diagAt = Time.time + 0.6f; return;
             case 5:
                 CloseBook();
-                try { lp.NetTransform.RpcSnapTo(RitualCenter + new Vector2(0f, -2.4f)); } catch { }
+                try { lp.NetTransform.RpcSnapTo(RitualAt + new Vector2(0f, -2.4f)); } catch { }
                 _diagStep = 6; _diagAt = Time.time + 1f; return;
             default:
             {
@@ -1313,9 +1316,9 @@ internal sealed partial class HollowmereWorld
 
     private void ToastTick()
     {
-        if (_toastRoot == null || !_toastRoot.activeSelf) return;
+        if (!_toastRoot.Alive() || !_toastRoot.IsOn()) return;
         float left = _toastUntil - Time.time;
-        if (left <= 0f || MeetingHud.Instance != null) { _toastRoot.SetActive(false); return; }
+        if (left <= 0f || MeetingHud.Instance.Alive()) { _toastRoot.SetOn(false); return; }
         var cg = _toastRoot.GetComponent<CanvasGroup>() ?? _toastRoot.AddComponent<CanvasGroup>();
         cg.alpha = Mathf.Clamp01(left / 0.5f);
         cg.blocksRaycasts = false;
@@ -1366,7 +1369,7 @@ internal sealed partial class HollowmereWorld
                 var sender = UCRpc.Sender;
                 if (w == null || !AmHost || sender == null || sender.Data == null || sender.Data.IsDead) return true;
                 // nur wer wirklich am Buch steht
-                var spot = book == 0 ? BookMain : BookHidden;
+                var spot = book == 0 ? BookAt : BookHidden;
                 if (Vector2.Distance(sender.GetTruePosition(), spot) > ReadReach + 0.8f) return true;
                 w.HostRead(sender.PlayerId, book);
                 return true;
