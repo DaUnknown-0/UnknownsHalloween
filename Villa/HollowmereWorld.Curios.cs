@@ -17,6 +17,8 @@ using UnknownsCollection;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     private const byte SubCurio = 41;
@@ -30,7 +32,7 @@ internal sealed partial class HollowmereWorld
     private void CurioTick()
     {
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null || lp.Data.IsDead || MeetingHud.Instance != null) return;
+        if (!lp.Alive() || !lp.Info().Alive() || lp.Info().IsDead || MeetingHud.Instance.Alive()) return;
         if (MicOffer()) return;   // 05.11.: wer ins Funkgeraet sprechen darf, bekommt dort "SPEAK" statt "TUNE"
         bool ready = Time.time >= _curioReady;
         if (AtlasMaps.CanReach(PhonographSpot, CurioReach))
@@ -60,10 +62,10 @@ internal sealed partial class HollowmereWorld
         {
             var lp = PlayerControl.LocalPlayer;
             var at = what == 0 ? PhonographSpot : RadioSpot;
-            float vol = lp == null ? 1f : Mathf.Clamp01(1.1f - Vector2.Distance(lp.GetTruePosition(), at) / 14f);
-            if (vol <= 0.05f || SoundManager.Instance == null) return;
+            float vol = !lp.Alive() ? 1f : Mathf.Clamp01(1.1f - Vector2.Distance(lp.TruePos(), at) / 14f);
+            if (vol <= 0.05f || !SoundManager.Instance.Alive()) return;
             var clip = what == 0 ? Phonograph(variant) : Radio(variant);
-            if (clip != null) SoundManager.Instance.PlaySound(clip, false, vol);
+            if (clip.Alive()) SoundManager.Instance.PlaySound(clip, false, vol);
         }
         catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} curio sound failed: {e.Message}"); }
     }

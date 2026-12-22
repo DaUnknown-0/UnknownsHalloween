@@ -31,6 +31,8 @@ using TheOtherRoles;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwMirrors {
         private const string Folder = "mirror";
 
@@ -45,7 +47,7 @@ namespace UnknownsHalloween {
                 On = CustomOption.Create(2065, g, "Haunted Mirrors", false, null, true, null, "Haunted Mirrors");
                 FogTime = CustomOption.Create(2066, g, "Mirrors Fog After A Reflection", FogLabels, On);
                 OnAtlas = CustomOption.Create(2067, g, "Haunted Mirrors On Atlas Maps", true, On);
-                try { FogTime.selection = 2; } catch { }        // 10 s
+                HwMechanics.DefaultTo(FogTime, 2);        // 10 s
             } catch (Exception e) { HalloweenPlugin.Logger?.LogError($"[Mirrors] options failed: {e}"); }
         }
 
@@ -252,9 +254,9 @@ namespace UnknownsHalloween {
 
         // ================================================================ per frame
         private static bool Reflectable(PlayerControl p) {
-            if (p == null || p.Data == null || p.Data.IsDead || p.Data.Disconnected) return false;
+            if (!p.Alive() || !p.Info().Alive() || p.Info().IsDead || p.Info().Disconnected) return false;
             try { if (p.inVent) return false; } catch { }
-            try { if (Ninja.ninja != null && p == Ninja.ninja && Ninja.isInvisble) return false; } catch { }
+            try { if (Ninja.ninja.Alive() && p == Ninja.ninja && Ninja.isInvisble) return false; } catch { }
             return true;
         }
 
@@ -263,21 +265,21 @@ namespace UnknownsHalloween {
         private static readonly List<(PlayerControl p, float d, Vector2 pos)> nearBuf = new List<(PlayerControl, float, Vector2)>();
 
         internal static void Tick() {
-            if (!Enabled() || !HwMechanics.InRound()) { if (mirrors.Count > 0 || root != null) Clear(); DiagShown = 0; return; }
+            if (!Enabled() || !HwMechanics.InRound()) { if (mirrors.Count > 0 || root.Alive()) Clear(); DiagShown = 0; return; }
             EnsurePlaced();
             if (mirrors.Count == 0) return;
             bool meeting = HwMechanics.InMeeting();
             int shown = 0;
             var players = playersBuf;
             players.Clear();
-            if (!meeting) foreach (var p in PlayerControl.AllPlayerControls) if (Reflectable(p)) players.Add(p);
+            if (!meeting) foreach (var p in Engine.Everyone) if (Reflectable(p)) players.Add(p);
             foreach (var m in mirrors) {
-                if (m.Go == null) continue;
+                if (!m.Go.Alive()) continue;
                 var front = m.Foot + new Vector2(0f, -0.55f);
                 var near = nearBuf;
                 near.Clear();
                 foreach (var p in players) {
-                    var pos = p.GetTruePosition();
+                    var pos = p.TruePos();
                     float d = (pos - front).magnitude;
                     if (d >= Reach || pos.y >= m.Foot.y + 0.2f) continue;
                     int at = near.Count;
@@ -299,16 +301,16 @@ namespace UnknownsHalloween {
                     float t = Time.time - m.FogStart, left = m.FogUntil - Time.time;
                     fogA = Mathf.Clamp01(t / 0.8f) * Mathf.Clamp01(left / 1.2f);
                 }
-                if (m.Fog != null) m.Fog.color = new Color(0.92f, 0.94f, 0.97f, 0.88f * fogA);
+                if (m.Fog.Alive()) m.Fog.SetTint(new Color(0.92f, 0.94f, 0.97f, 0.88f * fogA));
                 var gc = GlassCenter;
                 var gs = GlassSize;
                 for (int i = 0; i < m.Refl.Count; i++) {
                     var (b, sh, v) = m.Refl[i];
-                    if (b == null) continue;
-                    if (i >= near.Count) { b.enabled = sh.enabled = v.enabled = false; continue; }
+                    if (!b.Alive()) continue;
+                    if (i >= near.Count) { b.SetEnabled(sh.enabled = v.enabled = false); continue; }
                     var (p, d, pos) = near[i];
                     int cid = 0;
-                    try { cid = p.Data.DefaultOutfit.ColorId; } catch { }
+                    try { cid = p.Info().DefaultOutfit.ColorId; } catch { }
                     Color body = Color.white, shade = Color.gray;
                     try { body = Palette.PlayerColors[cid]; shade = Palette.ShadowColors[cid]; } catch { }
                     // closer = bigger, a little parallax across the glass, never outside it
@@ -321,15 +323,15 @@ namespace UnknownsHalloween {
                     float y = gc.y - gs.y * 0.5f + size * 0.5f + 0.03f + bob + k * 0.08f;
                     bool flip = false;
                     try { flip = p.cosmetics.FlipX; } catch { }
-                    b.transform.localPosition = new Vector3(x, y, b.transform.localPosition.z);
-                    b.transform.localScale = new Vector3(flip ? -size : size, size, 1f);
+                    b.SetLocalPos(new Vector3(x, y, b.LocalPos().z));
+                    b.SetScale(new Vector3(flip ? -size : size, size, 1f));
                     // ghostly: a touch transparent, fading in with nearness, gone under the fog
                     float a = Mathf.Clamp01((Reach - d) / 0.6f) * 0.9f * (1f - fogA);
-                    b.color = new Color(body.r, body.g, body.b, a);
-                    sh.color = new Color(shade.r, shade.g, shade.b, a);
-                    v.color = new Color(0.66f, 0.80f, 0.86f, a);
-                    b.enabled = sh.enabled = v.enabled = a > 0.01f;
-                    if (b.enabled) shown++;
+                    b.SetTint(new Color(body.r, body.g, body.b, a));
+                    sh.SetTint(new Color(shade.r, shade.g, shade.b, a));
+                    v.SetTint(new Color(0.66f, 0.80f, 0.86f, a));
+                    b.SetEnabled(sh.enabled = v.enabled = a > 0.01f);
+                    if (b.IsEnabled()) shown++;
                 }
             }
             DiagShown = shown;

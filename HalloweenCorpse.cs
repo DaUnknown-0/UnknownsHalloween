@@ -17,6 +17,8 @@ using System.IO;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     public static class HalloweenCorpse {
 
         private static void Log(string s) => HalloweenPlugin.Logger?.LogInfo("[Halloween] corpse: " + s);
@@ -124,8 +126,8 @@ namespace UnknownsHalloween {
         private static readonly Dictionary<int, (CosmeticsLayer co, PlayerControl pc)> owners = new();
 
         private static (CosmeticsLayer co, PlayerControl pc) OwnerOf(HatParent hat) {
-            int id = hat.GetInstanceID();
-            if (owners.TryGetValue(id, out var e) && e.co != null) return e;
+            int id = hat.Id();
+            if (owners.TryGetValue(id, out var e) && e.co.Alive()) return e;
             CosmeticsLayer co = null; PlayerControl pc = null;
             try { co = hat.GetComponentInParent<CosmeticsLayer>(); pc = hat.GetComponentInParent<PlayerControl>(); } catch { }
             if (owners.Count > 256) owners.Clear();
@@ -133,7 +135,7 @@ namespace UnknownsHalloween {
             return (co, pc);
         }
 
-        private static void Scale0(Transform t) { if (t != null && t.localScale != Vector3.zero) t.localScale = Vector3.zero; }
+        private static void Scale0(Transform t) { if (t.Alive() && t.Scale() != Vector3.zero) t.SetScale(Vector3.zero); }
 
         private static void Restore(int id) {
             if (!hidden.TryGetValue(id, out var h)) return;
@@ -151,10 +153,10 @@ namespace UnknownsHalloween {
         /// for any other hat it puts a previously hidden body back and returns false.
         /// </summary>
         internal static bool Handle(HatParent hat) {
-            if (hat == null) return false;
+            if (!hat.Alive()) return false;
             var (co, pc) = OwnerOf(hat);
-            int id = co != null ? co.GetInstanceID() : 0;
-            string hatName = HalloweenCostumes.HatNameOf(hat.Hat);
+            int id = co.Alive() ? co.Id() : 0;
+            string hatName = HalloweenCostumes.HatNameOf(hat._Hat_k__BackingField);
             bool isCorpse = hatName != null && hatName == HatName;
             if (!isCorpse && hatName != null && BodylessHats.Contains(hatName)) {
                 HideBodyOnly(hat, co, pc, id);
@@ -174,7 +176,8 @@ namespace UnknownsHalloween {
             bool dead = false, away = false;
             try {
                 if (pc != null) {
-                    dead = pc.Data != null && pc.Data.IsDead;
+                    var info = pc.Info();
+                    dead = info.Alive() && info.IsDead;
                     away = pc.onLadder || pc.inVent || pc.inMovingPlat;
                 }
             } catch { }
@@ -219,18 +222,18 @@ namespace UnknownsHalloween {
             } catch { }
             var sp = (running && pc != null ? WalkFrame(pc) : null) ?? CorpseSprite();
             if (sp == null) return true;
-            if (front.sprite != sp) front.sprite = sp;
-            bool flip = body.flipX;
+            front.SetSprite(sp);
+            bool flip = body.FlipX();
             // the corpse sprite faces LEFT (backpack on the right); an unflipped body faces right
-            front.flipX = !flip;
+            if (front.FlipX() == flip) front.flipX = !flip;
             var par = front.transform.parent;
-            float pl = par != null ? Mathf.Abs(par.lossyScale.x) : 1f;
+            float pl = par.Alive() ? Mathf.Abs(par.WorldScale().x) : 1f;
             float k = pl > 1e-5f ? h.Lossy / pl : 1f;
             var want = new Vector3(k, k, 1f);
-            if (front.transform.localScale != want) front.transform.localScale = want;
-            var b = body.transform.position;
+            if (front.Scale() != want) front.SetScale(want);
+            var b = body.Pos();
             float ox = (flip ? -Offset.x : Offset.x) * h.Lossy, oy = Offset.y * h.Lossy;
-            front.transform.position = new Vector3(b.x + ox, b.y + oy, front.transform.position.z);
+            front.SetPos(new Vector3(b.x + ox, b.y + oy, front.Pos().z));
             return true;
         }
 
@@ -241,12 +244,14 @@ namespace UnknownsHalloween {
         internal static readonly HashSet<string> BodylessHats = new();
 
         private static void HideBodyOnly(HatParent hat, CosmeticsLayer co, PlayerControl pc, int id) {
-            if (co == null) return;
+            if (!co.Alive()) return;
             SpriteRenderer body = null;
             try { body = co.currentBodySprite != null ? co.currentBodySprite.BodySprite : null; } catch { }
             bool off = false;
-            try { off = pc != null && (pc.Data == null || pc.Data.IsDead || pc.inVent || pc.inMovingPlat); } catch { }
-            if (body == null || off || co.CurrentBodyType != PlayerBodyTypes.Normal) { Restore(id); return; }
+            try {
+                if (pc.Alive()) { var info = pc.Info(); off = !info.Alive() || info.IsDead || pc.inVent || pc.inMovingPlat; }
+            } catch { }
+            if (!body.Alive() || off || co.CurrentBodyType != PlayerBodyTypes.Normal) { Restore(id); return; }
             if (!hidden.TryGetValue(id, out var h)) {
                 // another mod's whole-figure hat (worn just before) may still have the body at scale 0 in this frame: taking
                 // that as the original would leave the crewmate invisible later; its own restore comes this frame

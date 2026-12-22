@@ -35,6 +35,8 @@ using UnknownsCollection;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwTitles {
         private const string LogPrefix = "[Halloween/Titles]";
         private static void Log(string s) => HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} {s}");
@@ -123,13 +125,14 @@ namespace UnknownsHalloween {
             if (ship.Pointer != roundShip) { roundShip = ship.Pointer; NewRound(); }
             if (HwMechanics.FreePlay() && !Diag) return;            // freeplay dummies die and stand up again
 
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                if (p == null || p.Data == null || p.Data.Disconnected || !p.Data.IsDead || dead.Contains(p.PlayerId)) continue;
-                dead.Add(p.PlayerId);
+            foreach (var p in Engine.Everyone) {
+                if (!p.Alive()) continue;
+                var info = p.Info();
+                if (!info.Alive() || !info.IsDead || info.Disconnected || !dead.Add(p.PlayerId)) continue;
                 if (!firstDeathCounted) {
                     firstDeathCounted = true;
                     Count(HauntedId, p.PlayerId);
-                    Log($"first death of the round: {p.Data.PlayerName}");
+                    Log($"first death of the round: {info.PlayerName}");
                 }
             }
             MirrorTick();
@@ -139,14 +142,14 @@ namespace UnknownsHalloween {
         private static void MirrorTick() {
             if (!HwMirrors.Enabled() || HwMechanics.InMeeting() || HwMirrors.mirrors.Count == 0) { inFront.Clear(); return; }
             float now = Time.time;
-            for (int i = 0; i < HwMirrors.mirrors.Count; i++) {
-                var m = HwMirrors.mirrors[i];
-                if (m?.Go == null) continue;
-                var front = m.Foot + new Vector2(0f, -0.55f);
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                    if (!HwMechanics.IsAlive(p)) continue;
-                    try { if (p.inVent) continue; } catch { }
-                    var pos = p.GetTruePosition();
+            foreach (var p in Engine.Everyone) {
+                if (!HwMechanics.IsAlive(p)) continue;
+                try { if (p.inVent) continue; } catch { }
+                var pos = p.TruePos();                              // once per player, not once per mirror
+                for (int i = 0; i < HwMirrors.mirrors.Count; i++) {
+                    var m = HwMirrors.mirrors[i];
+                    if (!(m?.Go).Alive()) continue;
+                    var front = m.Foot + new Vector2(0f, -0.55f);
                     if ((pos - front).magnitude >= MirrorReach || pos.y >= m.Foot.y + 0.2f) continue;
                     var key = (i, p.PlayerId);
                     if (!inFront.TryGetValue(key, out var last) || now - last > 4f) Count(MirrorId, p.PlayerId);

@@ -757,7 +757,7 @@ namespace UnknownsHalloween {
             Add(0.8f, () => Shot("cabinet_open"));
             // the meeting: same cabinets, all closed, new contents
             Add(0.3f, () => {
-                before = TreatCabinets.cabinets.Select(c => c.Pos).ToList();
+                before = TreatCabinets.cabinets.Select(c => (UnityEngine.Vector2)c.Pos).ToList();
                 Log("contents before: " + string.Join(" ", TrickOrTreat.candies.Where(k => k.Cab != TreatCabinets.None).Select(k => $"{k.Cab}={TrickOrTreat.KindNames[k.Kind]}{(k.Eaten ? "(eaten)" : "")}"))
                     + $", open {TreatCabinets.cabinets.Count(c => c.Open)}");
                 TrickOrTreat.DiagMeeting();

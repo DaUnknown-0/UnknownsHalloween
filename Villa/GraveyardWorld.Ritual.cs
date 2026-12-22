@@ -27,6 +27,8 @@ using Object = UnityEngine.Object;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class GraveyardWorld
 {
     internal const byte SubFirst = 20;
@@ -120,9 +122,9 @@ internal sealed partial class GraveyardWorld
 
     private void RitualTick(float dt)
     {
-        if (_ritualRoot == null) return;
+        if (!_ritualRoot.Alive()) return;
         float now = Time.time;
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        bool meeting = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
         if (meeting && !_inMeeting)
         {
             for (int k = 0; k < 5; k++) SetLit(k, false);
@@ -134,10 +136,10 @@ internal sealed partial class GraveyardWorld
         int fi = (int)(now * Fps);
         for (int k = 0; k < 5; k++)
         {
-            if (_lit[k] && _candleSr[k] != null && _candleOn != null && _candleOn.Length > 0)
-                _candleSr[k].sprite = _candleOn[(fi + k * 3) % _candleOn.Length];
-            if (_lit[k] && _candleGlow[k] != null)
-                _candleGlow[k].color = new Color(1f, 1f, 1f, 0.8f + 0.2f * Mathf.Sin(now * 9f + k * 1.7f));
+            if (_lit[k] && _candleSr[k].Alive() && _candleOn != null && _candleOn.Length > 0)
+                _candleSr[k].SetSprite(_candleOn[(fi + k * 3) % _candleOn.Length]);
+            if (_lit[k] && _candleGlow[k].Alive())
+                _candleGlow[k].SetTint(new Color(1f, 1f, 1f, 0.8f + 0.2f * Mathf.Sin(now * 9f + k * 1.7f)));
         }
 
         if (_ritualStart >= 0f)
@@ -158,7 +160,7 @@ internal sealed partial class GraveyardWorld
     private void OfferRitualCandle()
     {
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null || lp.Data.IsDead) return;
+        if (!lp.Alive() || !lp.Info().Alive() || lp.Info().IsDead) return;
         for (int k = 0; k < 5; k++)
         {
             if (_lit[k] || !AtlasMaps.CanReach(_candlePos[k], CandleReach)) continue;
@@ -180,12 +182,12 @@ internal sealed partial class GraveyardWorld
     {
         if (idx < 0 || idx >= 5 || _lit[idx] == on) return;
         _lit[idx] = on;
-        if (_candleSr[idx] != null) _candleSr[idx].sprite = on && _candleOn != null && _candleOn.Length > 0 ? _candleOn[0] : _candleOff;
-        if (_candleGlow[idx] != null) _candleGlow[idx].gameObject.SetActive(on);
+        if (_candleSr[idx].Alive()) _candleSr[idx].SetSprite(on && _candleOn != null && _candleOn.Length > 0 ? _candleOn[0] : _candleOff);
+        if (_candleGlow[idx].Alive()) _candleGlow[idx].SetOn(on);
         if (on)
         {
             float vol = 0f;
-            try { var lp = PlayerControl.LocalPlayer; if (lp != null) vol = Mathf.Clamp01(1f - Vector2.Distance(lp.GetTruePosition(), _candlePos[idx]) / 9f); } catch { }
+            try { var lp = PlayerControl.LocalPlayer; if (lp.Alive()) vol = Mathf.Clamp01(1f - Vector2.Distance(lp.TruePos(), _candlePos[idx]) / 9f); } catch { }
             if (vol > 0.02f) AtlasMaps.Sfx("click", 0.7f * vol);
         }
     }
@@ -228,19 +230,19 @@ internal sealed partial class GraveyardWorld
 
     private void AnimateDemon(float t)
     {
-        if (_demonSr == null) return;
+        if (!_demonSr.Alive()) return;
         Sprite s = null;
         int f = (int)(t * Fps);
         int nRise = _rise?.Length ?? 0, nSink = _sink?.Length ?? 0;
         if (f < nRise) s = _rise[f];
         else if (t <= RitualSecs) s = _idle != null && _idle.Length > 0 ? _idle[(f - nRise) % _idle.Length] : (nRise > 0 ? _rise[nRise - 1] : null);
         else if (nSink > 0) s = _sink[Mathf.Min(nSink - 1, (int)((t - RitualSecs) * Fps))];
-        _demonSr.sprite = s;
-        if (_floorGlow != null)
+        _demonSr.SetSprite(s);
+        if (_floorGlow.Alive())
         {
             float pulse = 0.75f + 0.25f * Mathf.Sin(t * 7f);
             float fade = t <= RitualSecs ? Mathf.Clamp01(t / 0.4f) : Mathf.Clamp01(1f - (t - RitualSecs) / 0.6f);
-            _floorGlow.color = new Color(1f, 1f, 1f, pulse * fade);
+            _floorGlow.SetTint(new Color(1f, 1f, 1f, pulse * fade));
         }
     }
 
@@ -348,7 +350,7 @@ internal sealed partial class GraveyardWorld
         HalloweenPlugin.Logger.LogError($"{LogPrefix} ritual tick failed (logged once): {e}");
     }
     private static bool _ritualErrorLogged;
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost => Engine.AmHost;
     internal const float AtlasMuseumBuilderFloorZ = 9f;            // AtlasMuseumBuilder.FloorZ (internal)
 
     // ------------------------------------------------------------------ Grafik

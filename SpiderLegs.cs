@@ -27,6 +27,8 @@ using UnityEngine;
 using static UnknownsHalloween.SpiderLegData;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class SpiderLegs {
         private const string Res = "UnknownsHalloween.Resources.hats.";
         private static readonly float SinPhi = Mathf.Sin(PhiDeg * Mathf.Deg2Rad), CosPhi = Mathf.Cos(PhiDeg * Mathf.Deg2Rad);
@@ -41,7 +43,36 @@ namespace UnknownsHalloween {
             public float Sx, Sy, Tx, Ty, T, Dur, Lift;
         }
 
-        private sealed class Rend { public SpriteRenderer Femur, Tibia, Knee, Foot, Cuff; }
+        /// <summary>One drawn part: renderer, its transform and the look written last.</summary>
+        private sealed class Piece {
+            public SpriteRenderer Sr;
+            public Transform T;
+            public Look Look;
+            public bool Written;
+        }
+        private sealed class Rend { public Piece Femur, Tibia, Knee, Foot, Cuff; }
+
+        /// <summary>What every part takes over from its hat layer, read once per frame and layer.</summary>
+        private struct Look { public IntPtr Mat; public int Mask, SortId, Order; public Color Tint; }
+        private static Look LookOf(SpriteRenderer layer, Color tint) => new Look {
+            Mat = layer.MatPtr(), Mask = layer.MaskMode(), SortId = layer.SortId(), Order = layer.SortOrder(), Tint = tint,
+        };
+
+        /// <summary>The numbers of the hat picture ToHat needs; the few body frames keep theirs.</summary>
+        private readonly struct Pic {
+            public readonly float W, H, PivotX, PivotY, Ppu;
+            public Pic(Sprite s) {
+                var rect = s.rect; var pivot = s.pivot;
+                W = rect.width; H = rect.height; PivotX = pivot.x; PivotY = pivot.y; Ppu = s.pixelsPerUnit;
+            }
+        }
+        private static readonly Dictionary<int, Pic> pics = new();
+        private static Pic PicOf(Sprite s) {
+            int id = s.Id();
+            if (pics.TryGetValue(id, out var p)) return p;
+            if (pics.Count > 256) pics.Clear();
+            return pics[id] = new Pic(s);
+        }
 
         private sealed class St {
             public float BodyX, BodyY, Vx, Vy;
@@ -53,6 +84,8 @@ namespace UnknownsHalloween {
             public bool Init;
             public float LastSeen;
             public GameObject FarRoot, NearRoot;
+            public Transform Front;                 // transform of the front layer
+            public float Flip;
             public Rend[] R;
             public readonly int[] Order = new int[SpiderLegData.Legs.Length];
             public readonly float[] Depth = new float[SpiderLegData.Legs.Length];
@@ -278,7 +311,7 @@ namespace UnknownsHalloween {
         private static readonly Dictionary<string, float> missing = new Dictionary<string, float>();
         private static Sprite PartSprite(Part p) {
             if (p == null) return null;
-            if (sprites.TryGetValue(p.File, out var s) && s != null) return s;
+            if (sprites.TryGetValue(p.File, out var s) && s.Alive()) return s;
             // a part that failed is not opened again every frame, only every 10 s (audit 21.10.)
             if (missing.TryGetValue(p.File, out float retry) && Time.time < retry) return null;
             try {
@@ -301,20 +334,22 @@ namespace UnknownsHalloween {
             }
         }
 
-        private static SpriteRenderer MakeSr(Transform parent, string name) {
+        private static Piece MakeSr(Transform parent, string name) {
             var go = new GameObject(name) { layer = parent.gameObject.layer };
             go.transform.SetParent(parent, false);
-            return go.AddComponent<SpriteRenderer>();
+            return new Piece { Sr = go.AddComponent<SpriteRenderer>(), T = go.transform };
         }
 
         private static void EnsureRenderers(St st, SpriteRenderer front, SpriteRenderer back) {
-            if (st.FarRoot != null && st.NearRoot != null) return;
+            if (st.FarRoot.Alive() && st.NearRoot.Alive()) return;
             if (st.FarRoot != null) UnityEngine.Object.Destroy(st.FarRoot);
             if (st.NearRoot != null) UnityEngine.Object.Destroy(st.NearRoot);
             st.FarRoot = new GameObject("SpiderLegsFar") { layer = back.gameObject.layer };
             st.FarRoot.transform.SetParent(back.transform, false);
             st.NearRoot = new GameObject("SpiderLegsNear") { layer = front.gameObject.layer };
             st.NearRoot.transform.SetParent(front.transform, false);
+            st.Front = front.transform;
+            st.Flip = 0f;
             st.R = new Rend[Legs.Length];
             for (int i = 0; i < Legs.Length; i++) {
                 var root = (Legs[i].Near ? st.NearRoot : st.FarRoot).transform;
@@ -327,35 +362,32 @@ namespace UnknownsHalloween {
         }
 
         // picture space (bean units, y down) -> hat-local units of the layer the legs hang under
-        private static Vector2 ToHat(Vector2 p, Sprite hatSprite) {
+        private static Vector2 ToHat(Vector2 p, in Pic pic) {
             float px = OutScale * (FitK * (p.x + ShiftX) + FitTx), py = OutScale * (FitK * p.y + FitTy);
-            var rect = hatSprite.rect;
-            float ppu = hatSprite.pixelsPerUnit;
-            return new Vector2((px / 600f * rect.width - hatSprite.pivot.x) / ppu,
-                               ((1f - py / 750f) * rect.height - hatSprite.pivot.y) / ppu);
+            return new Vector2((px / 600f * pic.W - pic.PivotX) / pic.Ppu,
+                               ((1f - py / 750f) * pic.H - pic.PivotY) / pic.Ppu);
         }
 
-        private static void Place(SpriteRenderer sr, Sprite sprite, Vector2 pos, float angleDeg, float scaleX, float z,
-                                  SpriteRenderer layer, Color tint) {
-            if (sr == null) return;
-            if (sr.sprite != sprite) sr.sprite = sprite;
-            var t = sr.transform;
-            t.localPosition = new Vector3(pos.x, pos.y, z);
-            t.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
-            t.localScale = new Vector3(scaleX, 1f, 1f);
-            if (sr.sharedMaterial != layer.sharedMaterial) sr.sharedMaterial = layer.sharedMaterial;
-            sr.maskInteraction = layer.maskInteraction;
-            sr.sortingLayerID = layer.sortingLayerID;
-            sr.sortingOrder = layer.sortingOrder;
-            sr.color = tint;
-            if (!sr.enabled) sr.enabled = true;
-        }
-
-        private static void SetZ(SpriteRenderer sr, float worldZ) {
-            if (sr == null) return;
-            var t = sr.transform;
-            var p = t.position;
-            t.position = new Vector3(p.x, p.y, worldZ);
+        private static void Place(Piece pc, Sprite sprite, Vector2 pos, float angleDeg, float scaleX, float worldZ,
+                                  SpriteRenderer layer, in Look look) {
+            var sr = pc.Sr;
+            if (!sr.Alive()) return;
+            sr.SetSprite(sprite);
+            var t = pc.T;
+            t.SetLocalPos(new Vector3(pos.x, pos.y, 0f));
+            t.SetLocalRot(Quaternion.Euler(0f, 0f, angleDeg));
+            t.SetScale(new Vector3(scaleX, 1f, 1f));
+            // the depth is set on the map: the layers of a player are only 1e-7 apart (see Drive)
+            var p = t.Pos();
+            t.SetPos(new Vector3(p.x, p.y, worldZ));
+            if (sr.MatPtr() != look.Mat) sr.sharedMaterial = layer.sharedMaterial;
+            if (!pc.Written || look.Mask != pc.Look.Mask) sr.maskInteraction = (SpriteMaskInteraction)look.Mask;
+            if (!pc.Written || look.SortId != pc.Look.SortId) sr.sortingLayerID = look.SortId;
+            if (!pc.Written || look.Order != pc.Look.Order) sr.sortingOrder = look.Order;
+            if (!pc.Written || look.Tint != pc.Look.Tint) sr.SetTint(look.Tint);
+            pc.Look = look;
+            pc.Written = true;
+            sr.SetEnabled(true);
         }
 
         private static Part Variant(Part[] set, float length) {
@@ -368,13 +400,13 @@ namespace UnknownsHalloween {
             return best;
         }
 
-        private static void Segment(SpriteRenderer sr, Part[] set, Vector2 a, Vector2 b, Sprite hatSprite, float z, SpriteRenderer layer, Color tint) {
+        private static void Segment(Piece sr, Part[] set, Vector2 a, Vector2 b, in Pic pic, float worldZ, SpriteRenderer layer, in Look look) {
             float len = Vector2.Distance(a, b);                         // bean units (picture space)
             var p = Variant(set, len);
-            var ha = ToHat(a, hatSprite);
-            var hb = ToHat(b, hatSprite);
+            var ha = ToHat(a, pic);
+            var hb = ToHat(b, pic);
             float ang = Mathf.Atan2(hb.y - ha.y, hb.x - ha.x) * Mathf.Rad2Deg;
-            Place(sr, PartSprite(p), ha, ang, len / Mathf.Max(1e-3f, p.Length), z, layer, tint);
+            Place(sr, PartSprite(p), ha, ang, len / Mathf.Max(1e-3f, p.Length), worldZ, layer, look);
         }
 
         // ---------------------------------------------------------------- entry points
@@ -382,8 +414,8 @@ namespace UnknownsHalloween {
         /// <summary>Moves and draws the legs of this hat for the current frame. False = could not run
         /// (the caller then shows the classic frames with painted legs).</summary>
         internal static bool Drive(HatParent hat, PlayerControl pc, SpriteRenderer front, SpriteRenderer back) {
-            if (hat == null || pc == null || front == null || back == null || front.sprite == null) return false;
-            int id = hat.GetInstanceID();
+            if (!hat.Alive() || !pc.Alive() || !front.Alive() || !back.Alive() || !front.HasSprite()) return false;
+            int id = hat.Id();
             if (!states.TryGetValue(id, out var st)) {
                 if (states.Count > 64) Clear();
                 st = new St();
@@ -393,11 +425,12 @@ namespace UnknownsHalloween {
             EnsureRenderers(st, front, back);
 
             // player position in bean units on the map
-            float scale = Mathf.Abs(front.transform.lossyScale.x) * BeanToHat;     // world units per bean unit
+            float scale = Mathf.Abs(st.Front.WorldScale().x) * BeanToHat;     // world units per bean unit
             if (scale < 1e-6f) return false;
-            Vector2 wp = pc.transform.position;
+            Vector2 wp = pc.Pos();
             float x = wp.x / scale, y = wp.y / scale;
-            int facing = front.flipX ? -1 : 1;
+            bool mirrored = front.FlipX();
+            int facing = mirrored ? -1 : 1;
             float dt = Time.deltaTime;
             float now = Time.time;
             bool jump = st.Init && dt > 0f && new Vector2(x - st.BodyX, y - st.BodyY).magnitude > 80f + 1500f * dt;
@@ -418,27 +451,33 @@ namespace UnknownsHalloween {
             }
 
             // draw: far legs behind the crewmate, near legs in front, each group back to front by depth
-            var hatSprite = front.sprite;
-            var tint = new Color(1f, 1f, 1f, front.color.a);
-            float flip = front.flipX ? -1f : 1f;
-            st.FarRoot.transform.localScale = new Vector3(flip, 1f, 1f);
-            st.NearRoot.transform.localScale = new Vector3(flip, 1f, 1f);
+            var pic = PicOf(front.sprite);
+            var tint = new Color(1f, 1f, 1f, front.Tint().a);
+            Look nearLook = LookOf(front, tint), farLook = LookOf(back, tint);
+            float flip = mirrored ? -1f : 1f;
+            if (flip != st.Flip) {
+                st.Flip = flip;
+                st.FarRoot.SetScale(new Vector3(flip, 1f, 1f));
+                st.NearRoot.SetScale(new Vector3(flip, 1f, 1f));
+            }
             for (int i = 0; i < Legs.Length; i++) {
                 var p = ToLocal(st, st.Legs[i].Fx, st.Legs[i].Fy);
                 var f3 = GroundTo3d(Legs[i], p.x, p.y, 0f);
                 st.Depth[i] = DepthOf((Legs[i].HipF + f3.x) * 0.5f, (Legs[i].HipL + f3.y) * 0.5f);
                 st.Order[i] = i;
             }
-            Array.Sort(st.Order, (a, b) => st.Depth[a].CompareTo(st.Depth[b]));
+            for (int i = 1; i < st.Order.Length; i++) {
+                int leg = st.Order[i], at = i;
+                for (; at > 0 && st.Depth[st.Order[at - 1]] > st.Depth[leg]; at--) st.Order[at] = st.Order[at - 1];
+                st.Order[at] = leg;
+            }
             // z (world): the game separates a player's layers by 1e-7 steps (measured 2026-10-17: back
             // layer +1e-7, body 0, skin -1e-7, front layer -2e-7, visor -3e-7; all order 0, same queue).
             // Far legs go just behind the back layer, near legs just in front of the visor, in 5e-8 steps:
             // fine enough not to reach other players (their z differs by y / 1000), coarse enough for floats.
-            SpriteRenderer body = null;
-            try { body = pc.cosmetics != null && pc.cosmetics.currentBodySprite != null ? pc.cosmetics.currentBodySprite.BodySprite : null; } catch { }
-            float backZ = back.transform.position.z, frontZ = front.transform.position.z;
+            float backZ = back.Pos().z, frontZ = front.Pos().z;
             int farRank = 0, nearRank = 0;
-            LogOnce(st, pc, front, back, body, scale);
+            if (!logged) LogOnce(st, pc, front, back, scale);
             foreach (int i in st.Order) {
                 var leg = Legs[i];
                 var ls = st.Legs[i];
@@ -447,34 +486,25 @@ namespace UnknownsHalloween {
                 var parts = Parts[i];
                 var rd = st.R[i];
                 var layer = leg.Near ? front : back;
-                Segment(rd.Femur, parts.Femur, r, kn, hatSprite, 0f, layer, tint);
-                Segment(rd.Tibia, parts.Tibia, kn, t, hatSprite, 0f, layer, tint);
-                var hk = ToHat(kn, hatSprite);
-                var ht = ToHat(t, hatSprite);
-                float tibAng = Mathf.Atan2(ht.y - hk.y, ht.x - hk.x) * Mathf.Rad2Deg;
-                Place(rd.Knee, PartSprite(parts.Knee), hk, 0f, 1f, 0f, layer, tint);
-                Place(rd.Foot, PartSprite(parts.Foot), ht, tibAng, 1f, 0f, layer, tint);
-                if (rd.Cuff != null) {
-                    var hr = ToHat(r, hatSprite);
-                    float femAng = Mathf.Atan2(hk.y - hr.y, hk.x - hr.x) * Mathf.Rad2Deg;
-                    Place(rd.Cuff, PartSprite(parts.Cuff), hr, femAng, 1f, 0f, layer, tint);
-                }
+                ref readonly Look look = ref (leg.Near ? ref nearLook : ref farLook);
                 // back to front: later parts (and nearer legs) get the smaller z
-                if (leg.Near) {
-                    SetZ(rd.Femur, frontZ - 1e-6f - (nearRank * 5 + 0) * 5e-8f);
-                    SetZ(rd.Tibia, frontZ - 1e-6f - (nearRank * 5 + 1) * 5e-8f);
-                    SetZ(rd.Knee, frontZ - 1e-6f - (nearRank * 5 + 2) * 5e-8f);
-                    SetZ(rd.Foot, frontZ - 1e-6f - (nearRank * 5 + 3) * 5e-8f);
-                    SetZ(rd.Cuff, frontZ - 1e-6f - (nearRank * 5 + 4) * 5e-8f);
-                    nearRank++;
-                } else {
-                    for (int s = 0; s < 4; s++)
-                        SetZ(s == 0 ? rd.Femur : s == 1 ? rd.Tibia : s == 2 ? rd.Knee : rd.Foot, backZ + 1e-7f + (15 - (farRank * 4 + s)) * 5e-8f);
-                    farRank++;
+                int rank = leg.Near ? nearRank++ * 5 : farRank++ * 4;
+                float Z(int part) => leg.Near ? frontZ - 1e-6f - (rank + part) * 5e-8f : backZ + 1e-7f + (15 - (rank + part)) * 5e-8f;
+                Segment(rd.Femur, parts.Femur, r, kn, pic, Z(0), layer, look);
+                Segment(rd.Tibia, parts.Tibia, kn, t, pic, Z(1), layer, look);
+                var hk = ToHat(kn, pic);
+                var ht = ToHat(t, pic);
+                float tibAng = Mathf.Atan2(ht.y - hk.y, ht.x - hk.x) * Mathf.Rad2Deg;
+                Place(rd.Knee, PartSprite(parts.Knee), hk, 0f, 1f, Z(2), layer, look);
+                Place(rd.Foot, PartSprite(parts.Foot), ht, tibAng, 1f, Z(3), layer, look);
+                if (rd.Cuff != null) {
+                    var hr = ToHat(r, pic);
+                    float femAng = Mathf.Atan2(hk.y - hr.y, hk.x - hr.x) * Mathf.Rad2Deg;
+                    Place(rd.Cuff, PartSprite(parts.Cuff), hr, femAng, 1f, Z(4), layer, look);
                 }
             }
-            if (!st.FarRoot.activeSelf) st.FarRoot.SetActive(true);
-            if (!st.NearRoot.activeSelf) st.NearRoot.SetActive(true);
+            st.FarRoot.SetOn(true);
+            st.NearRoot.SetOn(true);
             return true;
         }
 
@@ -483,13 +513,15 @@ namespace UnknownsHalloween {
         // the game runs at roughly 350 at speed 1.0).
         private static bool logged;
         private static float logSpeedSum, logSpeedTime;
-        private static void LogOnce(St st, PlayerControl pc, SpriteRenderer front, SpriteRenderer back, SpriteRenderer body, float scale) {
-            if (logged || pc == null || !pc.AmOwner) return;
+        private static void LogOnce(St st, PlayerControl pc, SpriteRenderer front, SpriteRenderer back, float scale) {
+            if (!pc.Mine()) return;
             float speed = Mathf.Sqrt(st.Vx * st.Vx + st.Vy * st.Vy);
             if (speed < 50f) return;                                  // wait until the player really walks
             logSpeedSum += speed * Time.deltaTime; logSpeedTime += Time.deltaTime;
             if (logSpeedTime < 1f) return;
             logged = true;
+            SpriteRenderer body = null;
+            try { body = pc.cosmetics != null && pc.cosmetics.currentBodySprite != null ? pc.cosmetics.currentBodySprite.BodySprite : null; } catch { }
             HalloweenPlugin.Logger?.LogInfo($"[Halloween] spider legs: speed {logSpeedSum / logSpeedTime:F0} bean/s, world per bean {scale:F5}, " +
                 $"z back {back.transform.position.z:F6} body {(body != null ? body.transform.position.z.ToString("F6") : "-")} front {front.transform.position.z:F6}, " +
                 $"order back {back.sortingOrder} body {(body != null ? body.sortingOrder.ToString() : "-")} front {front.sortingOrder}");
@@ -497,10 +529,10 @@ namespace UnknownsHalloween {
 
         /// <summary>Hides the legs of this hat (ladder, vent, other hat, no owner ...).</summary>
         internal static void Hide(HatParent hat) {
-            if (hat == null || states.Count == 0) return;
-            if (!states.TryGetValue(hat.GetInstanceID(), out var st)) return;
-            if (st.FarRoot != null && st.FarRoot.activeSelf) st.FarRoot.SetActive(false);
-            if (st.NearRoot != null && st.NearRoot.activeSelf) st.NearRoot.SetActive(false);
+            if (states.Count == 0 || !hat.Alive()) return;
+            if (!states.TryGetValue(hat.Id(), out var st)) return;
+            if (st.FarRoot.Alive()) st.FarRoot.SetOn(false);
+            if (st.NearRoot.Alive()) st.NearRoot.SetOn(false);
         }
 
         internal static void Clear() {

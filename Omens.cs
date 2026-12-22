@@ -38,6 +38,8 @@ using TheOtherRoles;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal enum Omen : byte { Raven, NewMoon, FullMoon, BatNight, Harvest, SilentNight, Thunderstorm, Count, None = 255 }
 
     internal sealed class OmenRules {
@@ -119,7 +121,7 @@ namespace UnknownsHalloween {
             if (!TrickOrTreat.AmHost()) return;
             float t = Time.realtimeSinceStartup;
             if (sendAt > 0f && t >= sendAt) { sendAt = -1f; Broadcast(); }
-            if (LobbyBehaviour.Instance != null && t >= resendAt) { resendAt = t + 20f; Broadcast(); }
+            if (LobbyBehaviour.Instance.Alive() && t >= resendAt) { resendAt = t + 20f; Broadcast(); }
         }
 
         [HarmonyPatch(typeof(AmongUsClient), nameof(AmongUsClient.OnGameJoined))]
@@ -364,7 +366,7 @@ namespace UnknownsHalloween {
             try {
                 var ship = ShipStatus.Instance;
                 // for the first seconds the game itself may still write its own cooldown: keep the higher one
-                if (ship != null && ship.EmergencyCooldown < left - 0.05f) ship.EmergencyCooldown = left;
+                if (ship.Alive() && ship.EmergencyCooldown < left - 0.05f) ship.EmergencyCooldown = left;
             } catch { }
         }
         internal static float DiagEmergency() { try { return ShipStatus.Instance.EmergencyCooldown; } catch { return -1f; } }
@@ -396,7 +398,7 @@ namespace UnknownsHalloween {
         internal static bool CommsActive() {
             try {
                 var ship = ShipStatus.Instance;
-                if (ship == null || !ship.Systems.TryGetValue(SystemTypes.Comms, out var raw) || raw == null) return false;
+                if (!ship.Alive() || !ship.Systems.TryGetValue(SystemTypes.Comms, out var raw) || raw == null) return false;
                 var hud = raw.TryCast<HudOverrideSystemType>();
                 if (hud != null) return hud.IsActive;
                 var hq = raw.TryCast<HqHudSystemType>();
@@ -439,6 +441,7 @@ namespace UnknownsHalloween {
             kills.Add(new Kill { Victim = target.PlayerId, Pos = target.GetTruePosition(), At = Time.time });
         }
 
+        private static readonly List<Kill> ravenKills = new();
         private static void TickRavens() {
             if (current != Omen.Raven || kills.Count == 0) { OmensFx.TickRavens(null); return; }
             if (Time.time >= bodyCheckAt) {
@@ -448,12 +451,15 @@ namespace UnknownsHalloween {
                     foreach (var k in kills) {
                         if (k.Gone || Time.time - k.At < RavenDelay - 0.6f) continue;
                         bool there = false;
-                        foreach (var b in bodies) if (b != null && b.ParentId == k.Victim) { there = true; k.Pos = b.TruePosition; break; }
+                        foreach (var b in bodies) if (b.Alive() && b.ParentId == k.Victim) { there = true; k.Pos = b.TruePosition; break; }
                         if (!there) k.Gone = true;       // cleaned, eaten, dragged off the map ...
                     }
                 } catch { }
             }
-            OmensFx.TickRavens(kills.Where(k => !k.Gone && Time.time - k.At >= RavenDelay).ToList());
+            ravenKills.Clear();
+            float now = Time.time;
+            foreach (var k in kills) if (!k.Gone && now - k.At >= RavenDelay) ravenKills.Add(k);
+            OmensFx.TickRavens(ravenKills);
         }
 
         [HarmonyPatch(typeof(PlayerControl), nameof(PlayerControl.MurderPlayer))]
@@ -469,7 +475,7 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.Last)]
             public static void Postfix(ref float __result, [HarmonyArgument(0)] NetworkedPlayerInfo p) {
                 try {
-                    if (current == Omen.None || p == null || p.IsDead) return;
+                    if (current == Omen.None || !p.Alive() || p.IsDead) return;
                     if (current == Omen.NewMoon) __result *= 0.8f;
                     else if (current == Omen.FullMoon) __result *= 1.15f;
                     else if (current == Omen.Thunderstorm) {

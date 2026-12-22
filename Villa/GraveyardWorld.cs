@@ -27,6 +27,8 @@ using Object = UnityEngine.Object;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class GraveyardWorld : IAtlasMapWorld
 {
     private const string LogPrefix = "[Halloween/Graveyard]";
@@ -98,7 +100,7 @@ internal sealed partial class GraveyardWorld : IAtlasMapWorld
         try
         {
             var ship = ShipStatus.Instance;
-            if (ship != null && MeetingHud.Instance == null)
+            if (ship.Alive() && !MeetingHud.Instance.Alive())
             {
                 if (ship.Systems.ContainsKey(SystemTypes.Reactor)) { var r = ship.Systems[SystemTypes.Reactor].TryCast<ReactorSystemType>(); reactor = r != null && r.IsActive; }
                 if (ship.Systems.ContainsKey(SystemTypes.LifeSupp)) { var o = ship.Systems[SystemTypes.LifeSupp].TryCast<LifeSuppSystemType>(); oxy = o != null && o.IsActive; }
@@ -129,7 +131,7 @@ internal sealed partial class GraveyardWorld : IAtlasMapWorld
         {
             _lampsOff = lights;
             foreach (var pv in _lamps)
-                if (pv.Sr != null) pv.Sr.sprite = lights && pv.Off != null ? pv.Off : pv.Orig;
+                if (pv.Sr.Alive()) pv.Sr.SetSprite(lights && pv.Off.Alive() ? pv.Off : pv.Orig);
             if (lights) AtlasMaps.Sfx("whoosh", 0.35f);
         }
 
@@ -137,7 +139,7 @@ internal sealed partial class GraveyardWorld : IAtlasMapWorld
         if (now >= _nextAmbient)
         {
             _nextAmbient = now + UnityEngine.Random.Range(22f, 48f);
-            if (MeetingHud.Instance == null)
+            if (!MeetingHud.Instance.Alive())
             {
                 if (UnityEngine.Random.value < 0.65f) PlayClip(ref _cawClip, "ravenhollow_caw", SynthCaw, 0.22f);
                 else AtlasMaps.Sfx("owl", 0.18f);
@@ -145,7 +147,7 @@ internal sealed partial class GraveyardWorld : IAtlasMapWorld
         }
     }
 
-    public float VisionFactor(Vector2 pos)
+    public float VisionFactor(UnityEngine.Vector2 pos)
     {
         float f = 1f;
         if (_miasma > 0f) f *= Mathf.Lerp(1f, MiasmaF, _miasma);
@@ -228,14 +230,14 @@ internal sealed partial class GraveyardWorld : IAtlasMapWorld
         float pad = 8f;
         foreach (var b in _banks)
         {
-            if (b.Sr == null) continue;
+            if (!b.Sr.Alive()) continue;
             b.Pos += b.Vel * dt * Mathf.Lerp(1f, 0.4f, _miasma);
             if (b.Pos.x > _d.MaxX + pad) b.Pos.x = _d.MinX - pad;
             if (b.Pos.y > _d.MaxY + pad) b.Pos.y = _d.MinY - pad;
             if (b.Pos.y < _d.MinY - pad) b.Pos.y = _d.MaxY + pad;
             float breathe = 0.75f + 0.25f * Mathf.Sin(t * 0.21f + b.Phase);
-            b.Sr.transform.position = new Vector3(b.Pos.x, b.Pos.y, -3f);
-            b.Sr.color = new Color(col.r, col.g, col.b, Mathf.Clamp01(baseA * b.Alpha * breathe * aMul));
+            b.Sr.SetPos(new Vector3(b.Pos.x, b.Pos.y, -3f));
+            b.Sr.SetTint(new Color(col.r, col.g, col.b, Mathf.Clamp01(baseA * b.Alpha * breathe * aMul)));
         }
     }
 

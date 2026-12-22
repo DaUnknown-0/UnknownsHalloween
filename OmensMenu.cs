@@ -14,6 +14,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class OmensMenu {
         private static GameObject root;
         internal static bool IsOpen => root != null;
@@ -126,12 +128,12 @@ namespace UnknownsHalloween {
 
         internal static void Tick() {
             try {
-                if (root != null && Input.GetKeyDown(KeyCode.Escape)) Close();
-                bool lobby = LobbyBehaviour.Instance != null && ShipStatus.Instance == null;
-                if (!lobby) {
+                bool open = root.Alive(), ship = ShipStatus.Instance.Alive();
+                if (open && Input.GetKeyDown(KeyCode.Escape)) { Close(); open = false; }
+                if (ship || !LobbyBehaviour.Instance.Alive()) {
                     lobbySince = -1f;
-                    if (fallback != null) fallback.SetActive(false);
-                    if (root != null && ShipStatus.Instance != null && !OmensDiag.On) Close();
+                    if (fallback.Alive()) fallback.SetOn(false);
+                    if (open && ship && !OmensDiag.On) Close();
                     return;
                 }
                 if (lobbySince < 0f) lobbySince = Time.realtimeSinceStartup;
@@ -140,8 +142,8 @@ namespace UnknownsHalloween {
                     TryRegister();
                 }
                 bool wantFallback = !registered && Time.realtimeSinceStartup - lobbySince > 3f;
-                if (wantFallback && fallback == null) BuildFallback();
-                if (fallback != null && fallback.activeSelf != wantFallback) fallback.SetActive(wantFallback);
+                if (wantFallback && !fallback.Alive()) BuildFallback();
+                if (fallback.Alive()) fallback.SetOn(wantFallback);
             } catch { }
         }
 
@@ -156,7 +158,7 @@ namespace UnknownsHalloween {
 
         private static void TryRegister() {
             try {
-                if (AppDomain.CurrentDomain.GetData(AddKey) is not Action<string, int, Func<bool>, Func<string>, Action, Color> add) return;
+                if (AppDomain.CurrentDomain.GetData(AddKey) is not Action<string, int, Func<bool>, Func<string>, Action, UnityEngine.Color> add) return;
                 add("halloween.omens", 61, () => LobbyBehaviour.Instance != null, Label, Open, Accent);
                 registered = true;
                 if (fallback != null) { UnityEngine.Object.Destroy(fallback); fallback = null; }

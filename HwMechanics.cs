@@ -39,8 +39,27 @@ using TheOtherRoles;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwMechanics {
         internal const string LogPrefix = "[Halloween/Mechanics]";
+
+        /// <summary>
+        /// Default of a label list that does not start at its first entry (CustomOption.Create always takes the first).
+        /// Setting the selection after Create did that on every start and threw away what the host had saved. Now the
+        /// default is written once per option; from then on the saved value counts, the first entry included.
+        /// </summary>
+        internal static void DefaultTo(CustomOption option, int index) {
+            try {
+                option.defaultSelection = index;
+                var done = HalloweenPlugin.CfgEnabled.ConfigFile.Bind("OptionDefaults", option.id.ToString(), false,
+                    "Internal: the default of this option has been written once.");
+                if (done.Value) return;
+                if (option.entry.Value == 0) option.entry.Value = index;
+                option.selection = Math.Clamp(option.entry.Value, 0, option.selections.Length - 1);
+                done.Value = true;
+            } catch (Exception e) { option.selection = index; Warn($"default of option {option?.id}: {e.Message}"); }
+        }
         internal const byte RpcId = 241;
 
         internal const byte SubScaredySet = 0, SubScaredySaw = 1, SubScaredyScream = 2;
@@ -50,15 +69,19 @@ namespace UnknownsHalloween {
         internal static void Warn(string s) => HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} {s}");
 
         // ---- helpers ----
-        internal static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        internal static bool IsAlive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        internal static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
-        internal static bool FreePlay() { try { return AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
+        internal static bool AmHost() => Engine.AmHost;
+        internal static bool IsAlive(PlayerControl p) {
+            if (!p.Alive()) return false;
+            var info = p.Info();
+            return info.Alive() && !info.IsDead && !info.Disconnected;
+        }
+        internal static bool InMeeting() => MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
+        internal static bool FreePlay() { try { return AmongUsClient.Instance.Alive() && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
         internal static bool InRound() {
             try {
                 var ac = AmongUsClient.Instance;
-                return ac != null && (ac.GameState == InnerNet.InnerNetClient.GameStates.Started || ac.NetworkMode == NetworkModes.FreePlay)
-                    && ShipStatus.Instance != null && PlayerControl.LocalPlayer != null;
+                return ac.Alive() && (ac.GameState == InnerNet.InnerNetClient.GameStates.Started || ac.NetworkMode == NetworkModes.FreePlay)
+                    && ShipStatus.Instance.Alive() && PlayerControl.LocalPlayer.Alive();
             } catch { return false; }
         }
         internal static bool IsImp(PlayerControl p) { try { return p != null && p.Data != null && p.Data.Role != null && p.Data.Role.IsImpostor; } catch { return false; } }
@@ -101,7 +124,7 @@ namespace UnknownsHalloween {
             if (sys == SystemTypes.Hallway) return De() ? "einem Gang" : "a hallway";
             try {
                 var tc = DestroyableSingleton<TranslationController>.Instance;
-                if (tc != null) { var s = tc.GetString(sys); if (!string.IsNullOrEmpty(s)) return s; }
+                if (tc.Alive()) { var s = tc.GetString(sys); if (!string.IsNullOrEmpty(s)) return s; }
             } catch { }
             return sys.ToString();
         }

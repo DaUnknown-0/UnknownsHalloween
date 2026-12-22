@@ -53,6 +53,8 @@ using Object = UnityEngine.Object;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld : IAtlasMapWorld
 {
     private const string LogPrefix = "[Halloween/Villa]";
@@ -74,7 +76,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
     private static Vector2? _lastBody;                 // zuletzt gemeldete Leiche (Prefix StartMeeting)
 
     private readonly AtlasMapDef _d;
-    private readonly (string Key, string Prop, Vector2 Entry, Vector2 Exit, bool Both)[] _secrets;
+    private readonly (string Key, string Prop, UnityEngine.Vector2 Entry, UnityEngine.Vector2 Exit, bool Both)[] _secrets;
     private readonly Vector2 _clock;
     private readonly string[] _darkRooms;
     private Transform _root;
@@ -93,7 +95,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
 
     // Kerzen: Brennende bis, dunkle Raumflaechen, weiche Uebergaenge, eigene Ausblas-Abklingzeit
     private float[] _burnUntil = Array.Empty<float>();
-    private readonly List<Vector2[]> _darkAreas = new();
+    private readonly List<UnityEngine.Vector2[]> _darkAreas = new();
     private float _dark, _cand, _blowWaitUntil;
 
     // laufender Durchgang des lokalen Spielers
@@ -158,10 +160,10 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         catch (Exception e) { HalloweenPlugin.Logger.LogError($"{LogPrefix} patching failed (no portrait hint): {e}"); }
     }
 
-    public HollowmereWorld(AtlasMapDef d, (string, string, Vector2, Vector2, bool)[] secrets, Vector2 clock, string[] darkRooms)
+    public HollowmereWorld(AtlasMapDef d, (string, string, UnityEngine.Vector2, UnityEngine.Vector2, bool)[] secrets, Vector2 clock, string[] darkRooms)
     {
         _d = d;
-        _secrets = secrets ?? Array.Empty<(string, string, Vector2, Vector2, bool)>();
+        _secrets = secrets ?? Array.Empty<(string, string, UnityEngine.Vector2, UnityEngine.Vector2, bool)>();
         _clock = clock;
         _darkRooms = darkRooms ?? Array.Empty<string>();
         _secretProps = new List<(SpriteRenderer, Vector3, Vector3, float)>[_secrets.Length];
@@ -178,7 +180,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         int sel = ClockInterval != null ? ClockInterval.getSelection() : 0;
         return sel >= 0 && sel < ClockSeconds.Length ? ClockSeconds[sel] : 90f;
     }
-    private static bool AmHost => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
+    private static bool AmHost => Engine.AmHost;
     private static float DarkFactor
     {
         get { int s = DarkVision != null ? DarkVision.getSelection() : 0; return s >= 0 && s < DarkFactors.Length ? DarkFactors[s] : 0.5f; }
@@ -191,7 +193,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
 
     private static bool IsImpostor(PlayerControl p)
     {
-        try { return p != null && p.Data != null && p.Data.Role != null && p.Data.Role.IsImpostor; } catch { return false; }
+        try { return p.Alive() && p.Info().Alive() && p.Info().Role.Alive() && p.Info().Role.IsImpostor; } catch { return false; }
     }
 
     private static bool LightsOut()
@@ -199,14 +201,14 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         try
         {
             var ship = ShipStatus.Instance;
-            if (ship == null || !ship.Systems.ContainsKey(SystemTypes.Electrical)) return false;
+            if (!ship.Alive() || !ship.Systems.ContainsKey(SystemTypes.Electrical)) return false;
             var s = ship.Systems[SystemTypes.Electrical].TryCast<SwitchSystem>();
             return s != null && s.ActualSwitches != s.ExpectedSwitches;
         }
         catch { return false; }
     }
 
-    private static bool Inside(Vector2 p, Vector2[] poly)
+    private static bool Inside(Vector2 p, UnityEngine.Vector2[] poly)
     {
         bool c = false;
         for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
@@ -326,12 +328,12 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         var all = PlayerControl.AllPlayerControls;
         foreach (var pv in _armors)
         {
-            if (pv.Sr == null) continue;
+            if (!pv.Sr.Alive()) continue;
             float best = 3.5f * 3.5f; Vector2 at = default; bool any = false;
             foreach (var pc in all)
             {
-                if (pc == null || pc.Data == null || pc.Data.IsDead || !pc.Visible) continue;
-                Vector2 d = pc.GetTruePosition() - pv.Pos;
+                if (!pc.Alive() || !pc.Info().Alive() || pc.Info().IsDead || !pc.Visible) continue;
+                Vector2 d = pc.TruePos() - pv.Pos;
                 if (d.sqrMagnitude < best) { best = d.sqrMagnitude; at = d; any = true; }
             }
             // 28.10. abends (DrSuspect: "slower tracking, a bit delay"): erst wenn die neue Richtung 0,7 s lang gilt
@@ -346,9 +348,9 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
 
     private static void Show(PropVar pv, string var)
     {
-        if (pv.Sr == null || pv.Shown == var) return;
+        if (!pv.Sr.Alive() || pv.Shown == var) return;
         var sp = var == null ? pv.Orig : (pv.Vars.TryGetValue(var, out var s) ? s : pv.Orig);
-        if (pv.Sr.sprite != sp) pv.Sr.sprite = sp;
+        if (pv.Sr.sprite != sp) pv.Sr.SetSprite(sp);
         pv.Shown = var;
     }
 
@@ -378,7 +380,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
 
     private bool OfferSecrets()
     {
-        if (!SecretsOn || _secrets.Length == 0 || PlayerControl.LocalPlayer == null) return false;
+        if (!SecretsOn || _secrets.Length == 0 || !PlayerControl.LocalPlayer.Alive()) return false;
         bool wait = Time.time < _secretWaitUntil;
         for (int i = 0; i < _secrets.Length; i++)
         {
@@ -403,7 +405,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
     {
         if (DarkFactor >= 1f || _candles.Count == 0) return;
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null) return;
+        if (!lp.Alive()) return;
         float now = Time.time;
         for (int i = 0; i < _candles.Count; i++)
         {
@@ -432,7 +434,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         _burnUntil[idx] = on ? Time.time + BurnSecs : 0f;
         Show(_candles[idx], on ? null : "off");
         float vol = 0f;
-        try { var lp = PlayerControl.LocalPlayer; if (lp != null) vol = Mathf.Clamp01(1f - Vector2.Distance(lp.GetTruePosition(), _candles[idx].Pos) / 9f); } catch { }
+        try { var lp = PlayerControl.LocalPlayer; if (lp.Alive()) vol = Mathf.Clamp01(1f - Vector2.Distance(lp.TruePos(), _candles[idx].Pos) / 9f); } catch { }
         if (vol > 0.02f) AtlasMaps.Sfx(on ? "click" : "whoosh", (on ? 0.7f : 0.5f) * vol);
         if (send) SendCandle(idx, on);
         HalloweenPlugin.Logger.LogInfo($"{LogPrefix} candle {idx} {(on ? $"lit for {BurnSecs:F0} s" : "out")}");
@@ -446,9 +448,9 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         // weiche Uebergaenge: Dunkelheit (im dunklen Raum) und Kerzenschein (nahe einer brennenden Kerze)
         float tDark = 0f, tCand = 0f;
         var lp = PlayerControl.LocalPlayer;
-        if (lp != null && lp.Data != null && !lp.Data.IsDead && DarkFactor < 1f)
+        if (lp.Alive() && lp.Info().Alive() && !lp.Info().IsDead && DarkFactor < 1f)
         {
-            var pos = lp.GetTruePosition();
+            var pos = lp.TruePos();
             tDark = InDark(pos) ? 1f : 0f;
             tCand = NearestLitCandle(pos, CandleRadius) >= 0 ? 1f : 0f;
         }
@@ -456,7 +458,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         _cand = Mathf.MoveTowards(_cand, tCand, dt * 2f);
     }
 
-    public float VisionFactor(Vector2 pos)
+    public float VisionFactor(UnityEngine.Vector2 pos)
     {
         float f = Mathf.Lerp(1f, DarkFactor, _dark * (1f - _cand));
         // Licht-Sabotage: in Kerzennaehe gilt fuer die Crew der volle Radius (TOR: Lerp(Min, Max, Schalter/255))
@@ -502,7 +504,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
     {
         if (_passing || idx < 0 || idx >= _secrets.Length) return;
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null || lp.Data.IsDead) return;
+        if (!lp.Alive() || !lp.Info().Alive() || lp.Info().IsDead) return;
         var s = _secrets[idx];
         _passTo = dir == 0 ? s.Exit : s.Entry;
         _passing = true; _snapped = false; _passT = 0f;
@@ -517,13 +519,13 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
     {
         _passT += dt;
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null || lp.Data.IsDead || MeetingHud.Instance != null) { EndPass(false); return; }
+        if (!lp.Alive() || !lp.Info().Alive() || lp.Info().IsDead || MeetingHud.Instance.Alive()) { EndPass(false); return; }
         float a = _passT < 0.4f ? _passT / 0.4f : _passT < 0.8f ? 1f : Mathf.Clamp01((PassSecs - _passT) / 0.4f);
         FitCover(a);
         if (!_snapped && _passT >= SnapAt)
         {
             _snapped = true;
-            try { lp.NetTransform.RpcSnapTo(_passTo - (lp.GetTruePosition() - (Vector2)lp.transform.position)); }
+            try { lp.NetTransform.RpcSnapTo(_passTo - (lp.TruePos() - (Vector2)lp.Pos())); }
             catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} snap failed: {e.Message}"); }
         }
         if (_passT >= PassSecs) EndPass(false);
@@ -562,7 +564,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
                 _cover.transform.localPosition = new Vector3(0f, 0f, 5f);
             }
             _coverTex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-            _coverTex.SetPixels(new[] { Color.black, Color.black, Color.black, Color.black });
+            _coverTex.SetPixels(new UnityEngine.Color[] { Color.black, Color.black, Color.black, Color.black });
             _coverTex.Apply();
             var quad = new GameObject("black") { layer = layer };
             quad.transform.SetParent(_cover.transform, false);
@@ -577,16 +579,16 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
 
     private void FitCover(float alpha)
     {
-        if (_coverSr == null) return;
+        if (!_coverSr.Alive()) return;
         try
         {
             var cam = Camera.main;
-            if (cam != null)
+            if (cam.Alive())
             {
                 float h = cam.orthographicSize * 2f, w = h * cam.aspect;
-                _coverSr.transform.localScale = new Vector3(w * 1.1f, h * 1.1f, 1f);
+                _coverSr.SetScale(new Vector3(w * 1.1f, h * 1.1f, 1f));
             }
-            _coverSr.color = new Color(0f, 0f, 0f, alpha);
+            _coverSr.SetTint(new Color(0f, 0f, 0f, alpha));
         }
         catch { }
     }
@@ -690,9 +692,9 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         try
         {
             var lp = PlayerControl.LocalPlayer;
-            if (lp != null)
+            if (lp.Alive())
             {
-                var me = lp.GetTruePosition();
+                var me = lp.TruePos();
                 float d = Mathf.Min(Vector2.Distance(me, s.Entry), Vector2.Distance(me, s.Exit));
                 vol = Mathf.Clamp01(1f - d / 12f);
             }
@@ -715,26 +717,26 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
             bool done = t >= Dur;
             foreach (var (sr, scale, pos, width) in _secretProps[i])
             {
-                if (sr == null) continue;
+                if (!sr.Alive()) continue;
                 var tr = sr.transform;
-                if (done) { tr.localScale = scale; tr.position = pos; continue; }
+                if (done) { tr.SetScale(scale); tr.SetPos(pos); continue; }
                 switch (_secrets[i].Key)
                 {
                     case "bookcase":
                         // Drehung um die Mittelachse: Breite auf Null und zurueck, Mitte bleibt
                         float sx = Mathf.Max(0.08f, Mathf.Abs(Mathf.Cos(k * Mathf.PI)));
-                        tr.localScale = new Vector3(scale.x * sx, scale.y, scale.z);
-                        tr.position = new Vector3(pos.x + width * (1f - sx) / 2f, pos.y, pos.z);
+                        tr.SetScale(new Vector3(scale.x * sx, scale.y, scale.z));
+                        tr.SetPos(new Vector3(pos.x + width * (1f - sx) / 2f, pos.y, pos.z));
                         break;
                     case "tapestry":
                         // der Teppich lupft (Drehpunkt unten) und schwingt nach
                         float lift = Mathf.Sin(k * Mathf.PI) * 0.14f;
-                        tr.localScale = new Vector3(scale.x, scale.y * (1f + lift), scale.z);
-                        tr.position = new Vector3(pos.x + Mathf.Sin(k * Mathf.PI * 3f) * 0.03f, pos.y, pos.z);
+                        tr.SetScale(new Vector3(scale.x, scale.y * (1f + lift), scale.z));
+                        tr.SetPos(new Vector3(pos.x + Mathf.Sin(k * Mathf.PI * 3f) * 0.03f, pos.y, pos.z));
                         break;
                     default:
                         // Klappe und Tunnelplatte ruckeln
-                        tr.position = new Vector3(pos.x, pos.y + Mathf.Abs(Mathf.Sin(k * Mathf.PI * 4f)) * 0.06f * (1f - k), pos.z);
+                        tr.SetPos(new Vector3(pos.x, pos.y + Mathf.Abs(Mathf.Sin(k * Mathf.PI * 4f)) * 0.06f * (1f - k), pos.z));
                         break;
                 }
             }
@@ -747,9 +749,9 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
     {
         try
         {
-            if (MeetingHud.Instance != null || ExileController.Instance != null) return true;
+            if (MeetingHud.Instance.Alive() || ExileController.Instance.Alive()) return true;
             var ship = ShipStatus.Instance;
-            if (ship == null) return true;
+            if (!ship.Alive()) return true;
             var r = ship.Systems.ContainsKey(SystemTypes.Reactor) ? ship.Systems[SystemTypes.Reactor].TryCast<ReactorSystemType>() : null;
             var o = ship.Systems.ContainsKey(SystemTypes.LifeSupp) ? ship.Systems[SystemTypes.LifeSupp].TryCast<LifeSuppSystemType>() : null;
             return (r != null && r.IsActive) || (o != null && o.IsActive);
@@ -779,10 +781,10 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         if (shake < 0.9f && _portraits.Count > 0)
         {
             float ang = Mathf.Sin(shake * 22f) * 4f * (1f - shake / 0.9f);
-            foreach (var pv in _portraits) if (pv.Sr != null) pv.Sr.transform.localRotation = Quaternion.Euler(0f, 0f, ang);
+            foreach (var pv in _portraits) if (pv.Sr.Alive()) pv.Sr.SetLocalRot(Quaternion.Euler(0f, 0f, ang));
         }
         else if (shake < 1.0f && _portraits.Count > 0)
-            foreach (var pv in _portraits) if (pv.Sr != null) pv.Sr.transform.localRotation = Quaternion.identity;
+            foreach (var pv in _portraits) if (pv.Sr.Alive()) pv.Sr.SetLocalRot(Quaternion.identity);
         // Host: Timer, Vorwarnung, Schlag, Tueren
         if (!AmHost) return;
         float iv = ClockSecs();
@@ -840,7 +842,7 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         try
         {
             var ship = ShipStatus.Instance;
-            if (ship == null || !ship.Systems.ContainsKey(SystemTypes.Doors)) return;
+            if (!ship.Alive() || !ship.Systems.ContainsKey(SystemTypes.Doors)) return;
             var ds = ship.Systems[SystemTypes.Doors].TryCast<DoorsSystemType>();
             if (ds != null) ds.IsDirty = true;
         }
@@ -859,9 +861,9 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         var auto = pd.TryCast<AutoOpenDoor>();
         AutoDoorsSystemType ads = null;
         var ship = ShipStatus.Instance;
-        if (auto != null && ship != null && ship.Systems.TryGetValue(SystemTypes.Doors, out ISystemType sys) && sys != null)
+        if (auto.Alive() && ship.Alive() && ship.Systems.TryGetValue(SystemTypes.Doors, out ISystemType sys) && sys != null)
             ads = sys.TryCast<AutoDoorsSystemType>();
-        if (auto == null || ads == null) { pd.SetDoorway(open); return; }
+        if (!auto.Alive() || ads == null) { pd.SetDoorway(open); return; }
         float cooldown = auto.CooldownTimer;
         ads.SetDoor(auto, open);
         if (!open)
@@ -879,11 +881,11 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         try
         {
             var ship = ShipStatus.Instance;
-            if (ship == null || ship.AllDoors == null) return;
+            if (!ship.Alive() || ship.AllDoors == null) return;
             foreach (var d in ship.AllDoors)
             {
-                var pd = d != null ? d.TryCast<PlainDoor>() : null;
-                if (pd == null || !pd.Open) continue;
+                var pd = d.Alive() ? d.TryCast<PlainDoor>() : null;
+                if (!pd.Alive() || !pd.Open) continue;
                 SetDoorSynced(pd, false, secs);
                 _shut.Add(pd);
             }

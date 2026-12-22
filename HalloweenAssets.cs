@@ -146,7 +146,7 @@ internal static class HalloweenAssets
     internal static bool Ready(string prefix)
     {
         lock (Gate)
-            return Entries.Where(e => e.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).All(e => e.OkLength > 0);
+            return Entries.All(e => e.OkLength > 0 || !e.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Ein einzelnes Paket (exakter Name) bestaetigt?</summary>
@@ -455,7 +455,8 @@ internal static class HalloweenAssets
             _saving = true;
             Task.Run(() => { SaveStamps(); _saving = false; });
         }
-        if (Waiting.Count > 0)
+        // every eighth frame: asking walks all package names, and offline the list never empties
+        if (Waiting.Count > 0 && (Time.frameCount & 7) == 0)
         {
             List<(string, Action)> due;
             lock (Waiting) { due = Waiting.Where(w => Ready(w.Prefix)).ToList(); foreach (var d in due) Waiting.Remove(d); }

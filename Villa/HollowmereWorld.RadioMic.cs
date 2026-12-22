@@ -34,6 +34,8 @@ using UnknownsCollection;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     public static CustomOption RadioMic;
@@ -58,7 +60,7 @@ internal sealed partial class HollowmereWorld
 
     private static bool MicMayUse(PlayerControl p)
     {
-        if (p == null || MicMode == 2) return false;
+        if (!p.Alive() || MicMode == 2) return false;
         return MicMode == 1 || MicAllowed.Contains(p.PlayerId);
     }
 
@@ -198,7 +200,7 @@ internal sealed partial class HollowmereWorld
 
     private void MicTick()
     {
-        if (!_micSentList && AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost && PlayerControl.AllPlayerControls.Count > 0)
+        if (!_micSentList && Engine.AmHost && PlayerControl.AllPlayerControls.Count > 0)
         {
             _micSentList = true;
             HostSendMicList();

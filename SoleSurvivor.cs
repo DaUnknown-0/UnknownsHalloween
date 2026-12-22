@@ -47,6 +47,8 @@ using Types = TheOtherRoles.CustomOption.CustomOptionType;
 using R = UnknownsHalloween.HalloweenModeRules;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     public static class SoleSurvivor {
         internal static readonly Color Pink = new Color(1f, 0.45f, 0.70f);
         private const int Banner = 19;
@@ -107,7 +109,7 @@ namespace UnknownsHalloween {
         internal static bool Pending => pending;
         internal static bool Used => used;
         internal static Vector2 ExitPos => exitPos;
-        private static bool IsSurvivor(PlayerControl p) => p != null && survivors.Contains(p.PlayerId);
+        private static bool IsSurvivor(PlayerControl p) => p.Alive() && survivors.Contains(p.PlayerId);
         private static bool LocalSurvivor() { var lp = PlayerControl.LocalPlayer; return Active && R.IsAlive(lp) && IsSurvivor(lp); }
 
         private static string Tr(string key) {
@@ -134,7 +136,7 @@ namespace UnknownsHalloween {
         /// Every condition of the finale; survivors are the living crewmates when they hold.
         internal static bool Conditions(out List<PlayerControl> found, out string why) {
             found = new List<PlayerControl>();
-            var all = PlayerControl.AllPlayerControls.ToArray().Where(p => p != null && p.Data != null).ToList();
+            var all = Engine.Everyone.Where(p => p.Alive() && p.Info().Alive()).ToList();
             var alive = all.Where(R.IsAlive).ToList();
             if (!alive.Any(R.IsImpostor)) { why = "no impostor alive"; return false; }
             int deadDone = 0, deadTotal = 0;
@@ -146,25 +148,25 @@ namespace UnknownsHalloween {
                 bool killer = roles != null && roles.Any(ri => ri != null && KillerNeutrals.Contains(ri.name));
                 if (R.IsAlive(p)) {
                     if (imp) continue;
-                    if (killer) { why = $"killing neutral alive ({p.Data.PlayerName})"; return false; }
+                    if (killer) { why = $"killing neutral alive ({p.Info().PlayerName})"; return false; }
                     if (neutral) continue;                  // Jester, Lawyer ...: no survivor, no obstacle
                     found.Add(p);
                 } else if (!imp && !neutral) {
-                    try { var (d, t) = TasksHandler.taskInfo(p.Data); deadDone += d; deadTotal += t; } catch { }
+                    try { var (d, t) = TasksHandler.taskInfo(p.Info()); deadDone += d; deadTotal += t; } catch { }
                 }
             }
             if (found.Count == 0) { why = "no crewmate alive"; return false; }
-            if (found.Count > MaxSurvivors() && DiagIgnoreTasks && PlayerControl.LocalPlayer != null && found.Any(f => f.PlayerId == PlayerControl.LocalPlayer.PlayerId)) {
+            if (found.Count > MaxSurvivors() && DiagIgnoreTasks && PlayerControl.LocalPlayer.Alive() && found.Any(f => f.PlayerId == PlayerControl.LocalPlayer.PlayerId)) {
                 // self test: freeplay dummies do not stay dead, the local player stands in for "the last crewmate"
                 R.Log($"diag: {found.Count} crewmates alive - the self test keeps only the local player");
                 found = new List<PlayerControl> { PlayerControl.LocalPlayer };
             }
             if (found.Count > MaxSurvivors()) { why = $"{found.Count} crewmates alive (max {MaxSurvivors()})"; return false; }
             foreach (var p in found) {
-                var (d, t) = TasksHandler.taskInfo(p.Data);
+                var (d, t) = TasksHandler.taskInfo(p.Info());
                 if (d < t) {
-                    if (DiagIgnoreTasks) { R.Log($"diag: {p.Data.PlayerName} has {d}/{t} own tasks - ignored for the self test"); continue; }
-                    why = $"{p.Data.PlayerName} has {d}/{t} own tasks"; return false;
+                    if (DiagIgnoreTasks) { R.Log($"diag: {p.Info().PlayerName} has {d}/{t} own tasks - ignored for the self test"); continue; }
+                    why = $"{p.Info().PlayerName} has {d}/{t} own tasks"; return false;
                 }
             }
             float need = DeadShare();
@@ -216,7 +218,7 @@ namespace UnknownsHalloween {
 
         private static bool SceneClear() {
             if (R.InMeeting()) return false;
-            try { if (Minigame.Instance != null && Minigame.Instance.TryCast<SpawnInMinigame>() != null) return false; } catch { }
+            try { if (Minigame.Instance.Alive() && Minigame.Instance.TryCast<SpawnInMinigame>().Alive()) return false; } catch { }
             return true;
         }
 
@@ -251,7 +253,7 @@ namespace UnknownsHalloween {
             if (!active) return;
             bool anyAlive = survivors.Any(id => R.IsAlive(Helpers.playerById(id)));
             if (!anyAlive) { End(GameOverReason.ImpostorByKill); return; }
-            if (!PlayerControl.AllPlayerControls.ToArray().Any(p => R.IsAlive(p) && R.IsImpostor(p))) { End(GameOverReason.HumansByTask); return; }
+            if (!Engine.Everyone.Any(p => R.IsAlive(p) && R.IsImpostor(p))) { End(GameOverReason.HumansByTask); return; }
             if (Time.time >= endAt) End(GameOverReason.ImpostorByKill);
         }
 
@@ -378,38 +380,38 @@ namespace UnknownsHalloween {
 
         private static void TickVisuals() {
             var lp = PlayerControl.LocalPlayer;
-            if (portalSr != null) {
+            if (portalSr.Alive()) {
                 var frames = HalloweenModeArt.ExitPortal();
-                portalSr.sprite = frames[Mathf.FloorToInt(Time.time * 10f) % frames.Length];
+                portalSr.SetSprite(frames[Mathf.FloorToInt(Time.time * 10f) % frames.Length]);
                 float s = 1f + 0.05f * Mathf.Sin(Time.time * 3f);
-                portalGo.transform.localScale = new Vector3(s, s, 1f);
+                portalGo.SetScale(new Vector3(s, s, 1f));
             }
             bool surv = LocalSurvivor() && !R.InMeeting();
             // arrow: survivors only
             if (surv) {
-                if (arrow == null || arrow.arrow == null) {
+                if (arrow == null || !arrow.arrow.Alive()) {
                     arrow = new TheOtherRoles.Objects.Arrow(Color.white);
-                    try { arrow.image.sprite = HalloweenModeArt.Arrow(); } catch { }
+                    try { arrow.image.SetSprite(HalloweenModeArt.Arrow()); } catch { }
                 }
-                arrow.arrow.SetActive(true);
+                arrow.arrow.SetOn(true);
                 arrow.Update(exitPos);
-            } else if (arrow != null && arrow.arrow != null) arrow.arrow.SetActive(false);
+            } else if (arrow != null && arrow.arrow.Alive()) arrow.arrow.SetOn(false);
             // darkness with the flashlight cone: survivors only (in the world just in front of the players, behind the HUD)
             if (surv) {
-                if (dark == null) {
+                if (!dark.Alive()) {
                     var go = new GameObject("SoleSurvivorDark") { layer = lp.gameObject.layer };
                     dark = go.AddComponent<SpriteRenderer>();
-                    dark.sprite = HalloweenModeArt.FlashlightCone();
+                    dark.SetSprite(HalloweenModeArt.FlashlightCone());
                 }
-                dark.gameObject.SetActive(true);
+                dark.SetOn(true);
                 try {
-                    var v = lp.MyPhysics != null && lp.MyPhysics.body != null ? lp.MyPhysics.body.velocity : Vector2.zero;
+                    Vector2 v = lp.MyPhysics.Alive() && lp.MyPhysics.body.Alive() ? lp.MyPhysics.body.velocity : UnityEngine.Vector2.zero;
                     if (v.sqrMagnitude > 0.02f) look = Vector2.Lerp(look, v.normalized, 0.2f).normalized;
                 } catch { }
-                var p = lp.transform.position;
-                dark.transform.position = new Vector3(p.x, p.y, -1f);
-                dark.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(look.y, look.x) * Mathf.Rad2Deg);
-            } else if (dark != null) dark.gameObject.SetActive(false);
+                var p = lp.Pos();
+                dark.SetPos(new Vector3(p.x, p.y, -1f));
+                dark.SetRot(Quaternion.Euler(0f, 0f, Mathf.Atan2(look.y, look.x) * Mathf.Rad2Deg));
+            } else if (dark.Alive()) dark.SetOn(false);
         }
 
         [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
@@ -417,7 +419,7 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.Last)]
             public static void Postfix() {
                 try {
-                    if (!R.InRound()) { if (active || pending || used || portalGo != null) Reset(); return; }
+                    if (!R.InRound()) { if (active || pending || used || portalGo.Alive()) Reset(); return; }
                     if (Active) {
                         TickVisuals();
                         var lp = PlayerControl.LocalPlayer;
@@ -427,10 +429,10 @@ namespace UnknownsHalloween {
                         else if (R.IsAlive(lp) && R.IsImpostor(lp)) line = Time.time < freezeUntil ? string.Format(Tr("line_f"), clock, R.Clock(freezeUntil - Time.time)) : string.Format(Tr("line_i"), clock);
                         else line = string.Format(Tr("line_g"), clock);
                         R.HudLine(line);
-                        if (HudManager.Instance != null && HudManager.Instance.SabotageButton != null && HudManager.Instance.SabotageButton.gameObject.activeSelf)
+                        if (HudManager.Instance.Alive() && HudManager.Instance.SabotageButton.Alive() && HudManager.Instance.SabotageButton.IsOn())
                             HudManager.Instance.SabotageButton.ToggleVisible(false);
                         // the survivor reports the exit himself (the host checks the distance)
-                        if (LocalSurvivor() && !lp.inVent && Vector2.Distance(lp.GetTruePosition(), exitPos) <= 1.0f && Time.time >= nextReachSend) {
+                        if (LocalSurvivor() && !lp.inVent && Vector2.Distance(lp.TruePos(), exitPos) <= 1.0f && Time.time >= nextReachSend) {
                             nextReachSend = Time.time + 1f;
                             SendReached(lp.PlayerId);
                         }
@@ -450,7 +452,7 @@ namespace UnknownsHalloween {
         static class MovePatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!Active || __instance == null || !__instance.AmOwner || __instance.body == null || __instance.myPlayer == null) return;
+                    if (!Active || !__instance.Alive() || !__instance.Mine() || !__instance.body.Alive() || !__instance.myPlayer.Alive()) return;
                     var p = __instance.myPlayer;
                     if (!R.IsAlive(p)) return;
                     if (R.IsImpostor(p) && Time.time < freezeUntil) __instance.body.velocity = Vector2.zero;
@@ -467,8 +469,8 @@ namespace UnknownsHalloween {
             [HarmonyPriority(50)]
             public static void Postfix(ref float __result, [HarmonyArgument(0)] NetworkedPlayerInfo p) {
                 try {
-                    if (!Active || p == null || p.IsDead || p.Object == null) return;
-                    if (p.Role != null && p.Role.IsImpostor) __result *= 0.5f;
+                    if (!Active || !p.Alive() || p.IsDead || !p.Object.Alive()) return;
+                    if (p.Role.Alive() && p.Role.IsImpostor) __result *= 0.5f;
                     else if (IsSurvivor(p.Object)) __result = Mathf.Max(__result, 4.8f);
                 } catch { }
             }

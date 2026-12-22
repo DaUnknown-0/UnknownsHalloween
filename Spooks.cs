@@ -26,6 +26,8 @@ using TMPro;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class Spooks {
         private const string LogPrefix = "[Halloween/Spooks]";
         internal enum Kind : byte { Ghost, Bats, Spider, Pumpkin, Count }
@@ -172,7 +174,7 @@ namespace UnknownsHalloween {
                     var go = new GameObject(name) { layer = 11 };
                     go.transform.SetParent(m.Root.transform, false);
                     var sr = go.AddComponent<SpriteRenderer>();
-                    sr.sprite = sp;
+                    sr.SetSprite(sp);
                     return sr;
                 }
                 switch (s.Kind) {
@@ -181,13 +183,13 @@ namespace UnknownsHalloween {
                     case Kind.Spider:
                         m.Life = 6.5f;
                         m.Thread = Part("thread", TreatFx.Pixel());
-                        m.Thread.color = new Color(0.85f, 0.85f, 0.9f, 0.55f);
+                        m.Thread.SetTint(new Color(0.85f, 0.85f, 0.9f, 0.55f));
                         m.Parts = new[] { Part("spider", Spider()) };
                         break;
                     case Kind.Pumpkin:
                         m.Life = 4.2f;
                         m.Glow = Part("glow", TreatFx.Glow());
-                        m.Glow.color = new Color(1f, 0.55f, 0.12f, 0f);
+                        m.Glow.SetTint(new Color(1f, 0.55f, 0.12f, 0f));
                         m.Parts = new[] { Part("pumpkin", Pumpkin()) };
                         break;
                 }
@@ -210,10 +212,10 @@ namespace UnknownsHalloween {
                     float k = t / m.Life;
                     var p = m.Pos + new Vector2(dir * Mathf.Lerp(-1.7f, 1.7f, k), 0.12f * Mathf.Sin(t * 2.2f));
                     var sr = m.Parts[0];
-                    sr.transform.position = new Vector3(p.x, p.y, (p.y - 0.5f) / 1000f);     // depth by its foot line: behind players in front of the wall
-                    sr.transform.localScale = Vector3.one * 1.15f;
-                    sr.flipX = dir < 0f;
-                    sr.color = new Color(0.92f, 0.96f, 1f, 0.6f * Fade(t, m.Life, 1.2f, 1.4f));
+                    sr.SetPos(new Vector3(p.x, p.y, (p.y - 0.5f) / 1000f));     // depth by its foot line: behind players in front of the wall
+                    sr.SetScale(Vector3.one * 1.15f);
+                    sr.SetFlipX(dir < 0f);
+                    sr.SetTint(new Color(0.92f, 0.96f, 1f, 0.6f * Fade(t, m.Life, 1.2f, 1.4f)));
                     break;
                 }
                 case Kind.Bats: {
@@ -224,11 +226,11 @@ namespace UnknownsHalloween {
                         var p = m.Pos + dir * Mathf.Lerp(-3.4f, 3.4f, k) + side * (((i * 37) % 9 - 4) * 0.13f + 0.12f * Mathf.Sin(t * 9f + i * 1.7f))
                                 + Vector2.up * (0.9f + 0.1f * Mathf.Sin(t * 11f + i));
                         var sr = m.Parts[i];
-                        sr.transform.position = new Vector3(p.x, p.y, z - 0.01f * i);
-                        sr.transform.localScale = Vector3.one * (0.36f + 0.04f * (i % 3));
-                        sr.sprite = Bat((int)(t * 16f) + i * 2);
-                        sr.flipX = dir.x < 0f;
-                        sr.color = new Color(1f, 1f, 1f, k > 0f && k < 1f ? 1f : 0f);
+                        sr.SetPos(new Vector3(p.x, p.y, z - 0.01f * i));
+                        sr.SetScale(Vector3.one * (0.36f + 0.04f * (i % 3)));
+                        sr.SetSprite(Bat((int)(t * 16f) + i * 2));
+                        sr.SetFlipX(dir.x < 0f);
+                        sr.SetTint(new Color(1f, 1f, 1f, k > 0f && k < 1f ? 1f : 0f));
                     }
                     break;
                 }
@@ -240,25 +242,25 @@ namespace UnknownsHalloween {
                     var anchor = m.Pos + Vector2.up * top;
                     var sp = m.Pos + new Vector2(sway, y);
                     var sr = m.Parts[0];
-                    sr.transform.position = new Vector3(sp.x, sp.y, z);
-                    sr.transform.localScale = Vector3.one * 0.38f;
-                    sr.transform.localRotation = Quaternion.Euler(0f, 0f, sway * 120f);
-                    sr.color = Color.white;
+                    sr.SetPos(new Vector3(sp.x, sp.y, z));
+                    sr.SetScale(Vector3.one * 0.38f);
+                    sr.SetLocalRot(Quaternion.Euler(0f, 0f, sway * 120f));
+                    sr.SetTint(Color.white);
                     float len = Mathf.Max(0.01f, top - y + 0.12f);
-                    m.Thread.transform.position = new Vector3((anchor.x + sp.x) / 2f, anchor.y - len / 2f + 0.06f, z + 0.001f);
-                    m.Thread.transform.localScale = new Vector3(0.018f, len, 1f);
+                    m.Thread.SetPos(new Vector3((anchor.x + sp.x) / 2f, anchor.y - len / 2f + 0.06f, z + 0.001f));
+                    m.Thread.SetScale(new Vector3(0.018f, len, 1f));
                     break;
                 }
                 case Kind.Pumpkin: {
                     float a = Fade(t, m.Life, 0.4f, 0.7f);
                     float pop = t < 0.4f ? Mathf.Lerp(0.6f, 1.08f, t / 0.4f) : 1f + 0.03f * Mathf.Sin(t * 5f);
                     var sr = m.Parts[0];
-                    sr.transform.position = new Vector3(m.Pos.x, m.Pos.y + 0.18f, m.Pos.y / 1000f + 0.0005f);
-                    sr.transform.localScale = Vector3.one * 0.58f * pop;
-                    sr.color = new Color(1f, 1f, 1f, a);
-                    m.Glow.transform.position = new Vector3(m.Pos.x, m.Pos.y + 0.2f, m.Pos.y / 1000f + 0.001f);
-                    m.Glow.transform.localScale = Vector3.one * 1.4f;
-                    m.Glow.color = new Color(1f, 0.55f, 0.12f, 0.45f * a * (0.85f + 0.15f * Mathf.Sin(t * 7f)));
+                    sr.SetPos(new Vector3(m.Pos.x, m.Pos.y + 0.18f, m.Pos.y / 1000f + 0.0005f));
+                    sr.SetScale(Vector3.one * 0.58f * pop);
+                    sr.SetTint(new Color(1f, 1f, 1f, a));
+                    m.Glow.SetPos(new Vector3(m.Pos.x, m.Pos.y + 0.2f, m.Pos.y / 1000f + 0.001f));
+                    m.Glow.SetScale(Vector3.one * 1.4f);
+                    m.Glow.SetTint(new Color(1f, 0.55f, 0.12f, 0.45f * a * (0.85f + 0.15f * Mathf.Sin(t * 7f))));
                     break;
                 }
             }
@@ -301,35 +303,35 @@ namespace UnknownsHalloween {
             float t = Time.time - midnightAt;
             if (hide || t > MidnightLife) { StopMidnight(); return; }
             var uiCam = TreatFx.UiCam();
-            if (uiCam == null) return;
+            if (!uiCam.Alive()) return;
             // darkness
-            if (darkSr == null) darkSr = TreatFx.UiSr("MidnightDark", TreatFx.Pixel(), -62);
+            if (!darkSr.Alive()) darkSr = TreatFx.UiSr("MidnightDark", TreatFx.Pixel(), -62);
             OmensFx.Cover(darkSr, -44f);
             float dark = Mathf.Clamp01(t / FirstStrike) * (1f - Mathf.Clamp01((t - (MidnightLife - 1.6f)) / 1.6f));
-            darkSr.color = new Color(0.02f, 0.01f, 0.06f, 0.55f * dark);
-            darkSr.enabled = true;
+            darkSr.SetTint(new Color(0.02f, 0.01f, 0.06f, 0.55f * dark));
+            darkSr.SetEnabled(true);
             // the full moon drifts across the top
-            if (moonSr == null) { moonSr = TreatFx.UiSr("MidnightMoon", Moon(), -54); moonGlow = TreatFx.UiSr("MidnightMoonGlow", TreatFx.Glow(), -55); }
+            if (!moonSr.Alive()) { moonSr = TreatFx.UiSr("MidnightMoon", Moon(), -54); moonGlow = TreatFx.UiSr("MidnightMoonGlow", TreatFx.Glow(), -55); }
             float k = t / MidnightLife;
-            var mp = uiCam.ViewportToWorldPoint(new Vector3(Mathf.Lerp(-0.1f, 1.1f, k), 0.8f + 0.06f * Mathf.Sin(k * Mathf.PI), 10f));
-            moonSr.transform.position = new Vector3(mp.x, mp.y, -43f);
-            moonSr.transform.localScale = Vector3.one * uiCam.orthographicSize * 0.62f;
-            moonSr.color = new Color(1f, 1f, 1f, dark);
-            moonSr.enabled = true;
-            moonGlow.transform.position = new Vector3(mp.x, mp.y, -42.9f);
-            moonGlow.transform.localScale = Vector3.one * uiCam.orthographicSize * 1.25f;
-            moonGlow.color = new Color(1f, 0.95f, 0.75f, 0.35f * dark);
-            moonGlow.enabled = true;
+            Vector3 mp = uiCam.ViewportToWorldPoint(new Vector3(Mathf.Lerp(-0.1f, 1.1f, k), 0.8f + 0.06f * Mathf.Sin(k * Mathf.PI), 10f));
+            moonSr.SetPos(new Vector3(mp.x, mp.y, -43f));
+            moonSr.SetScale(Vector3.one * uiCam.orthographicSize * 0.62f);
+            moonSr.SetTint(new Color(1f, 1f, 1f, dark));
+            moonSr.SetEnabled(true);
+            moonGlow.SetPos(new Vector3(mp.x, mp.y, -42.9f));
+            moonGlow.SetScale(Vector3.one * uiCam.orthographicSize * 1.25f);
+            moonGlow.SetTint(new Color(1f, 0.95f, 0.75f, 0.35f * dark));
+            moonGlow.SetEnabled(true);
             // the strikes
             int strike = t < FirstStrike ? 0 : Mathf.Min(12, 1 + (int)((t - FirstStrike) / StrikeGap));
             if (strike != lastStrike) {
                 lastStrike = strike;
-                try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam != null) HudManager.Instance.PlayerCam.ShakeScreen(0.3f, strike == 12 ? 0.5f : 0.25f); } catch { }
+                try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam.Alive()) HudManager.Instance.PlayerCam.ShakeScreen(0.3f, strike == 12 ? 0.5f : 0.25f); } catch { }
             }
-            if (strike == 0) { if (strikeText != null) strikeText.gameObject.SetActive(false); return; }
-            if (strikeText == null) {
+            if (strike == 0) { if (strikeText.Alive()) strikeText.SetOn(false); return; }
+            if (!strikeText.Alive()) {
                 strikeText = TreatFx.NewText("MidnightStrike");
-                if (strikeText == null) return;
+                if (!strikeText.Alive()) return;
                 strikeText.alignment = TextAlignmentOptions.Center;
                 strikeText.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                 strikeText.rectTransform.sizeDelta = new Vector2(12f, 4f);
@@ -341,21 +343,21 @@ namespace UnknownsHalloween {
             strikeText.text = last
                 ? $"<color=#FFE9A8>{(de ? "Mitternacht" : "Midnight")}</color>"
                 : $"<color=#FFE9A8>Dong</color>\n<size=45%><color=#C8B8E8>{strike} / 12</color></size>";
-            var at = uiCam.ViewportToWorldPoint(new Vector3(0.5f, 0.56f, 10f));
+            Vector3 at = uiCam.ViewportToWorldPoint(new Vector3(0.5f, 0.56f, 10f));
             float jit = since < 0.25f ? 0.03f : 0f;
-            strikeText.transform.position = new Vector3(at.x + UnityEngine.Random.Range(-jit, jit), at.y + UnityEngine.Random.Range(-jit, jit), -41f);
+            strikeText.transform.SetPos(new Vector3(at.x + UnityEngine.Random.Range(-jit, jit), at.y + UnityEngine.Random.Range(-jit, jit), -41f));
             float pop = last ? 1.1f : 1f + 0.35f * Mathf.Max(0f, 1f - since / 0.3f);
-            strikeText.transform.localScale = Vector3.one * 0.9f * pop;
+            strikeText.transform.SetScale(Vector3.one * 0.9f * pop);
             strikeText.alpha = last ? Mathf.Clamp01(1f - (t - (MidnightLife - 1.2f)) / 1.2f) : Mathf.Clamp01(1.2f - since / StrikeGap);
-            strikeText.gameObject.SetActive(true);
+            strikeText.SetOn(true);
         }
 
         private static void StopMidnight() {
             midnightAt = -1f;
-            if (darkSr != null) darkSr.enabled = false;
-            if (moonSr != null) moonSr.enabled = false;
-            if (moonGlow != null) moonGlow.enabled = false;
-            if (strikeText != null) strikeText.gameObject.SetActive(false);
+            if (darkSr.Alive()) darkSr.SetEnabled(false);
+            if (moonSr.Alive()) moonSr.SetEnabled(false);
+            if (moonGlow.Alive()) moonGlow.SetEnabled(false);
+            if (strikeText.Alive()) strikeText.SetOn(false);
         }
 
         // ================================================================ per frame
@@ -363,7 +365,7 @@ namespace UnknownsHalloween {
         internal static void Tick(bool hide) {
             HostClock();
             if (hide) {
-                foreach (var m in moments) if (m.Root != null) UnityEngine.Object.Destroy(m.Root);
+                foreach (var m in moments) if (m.Root.Alive()) UnityEngine.Object.Destroy(m.Root);
                 moments.Clear();
                 TickMidnight(true);
                 return;
@@ -381,7 +383,7 @@ namespace UnknownsHalloween {
             for (int i = moments.Count - 1; i >= 0; i--) {
                 var m = moments[i];
                 float t = Time.time - m.At;
-                if (m.Root == null || t > m.Life) { if (m.Root != null) UnityEngine.Object.Destroy(m.Root); moments.RemoveAt(i); continue; }
+                if (!m.Root.Alive() || t > m.Life) { if (m.Root.Alive()) UnityEngine.Object.Destroy(m.Root); moments.RemoveAt(i); continue; }
                 TickMoment(m, t);
             }
         }

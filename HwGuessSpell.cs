@@ -24,6 +24,8 @@ using TheOtherRoles;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwGuessSpell {
         internal static CustomOption Option;
         internal static ConfigEntry<bool> LocalSwitch;
@@ -55,11 +57,14 @@ namespace UnknownsHalloween {
         static class UpdatePatch {
             public static void Postfix(MeetingHud __instance) {
                 try {
-                    if (__instance == null || __instance.playerStates == null) return;
-                    bool voting = __instance.state != MeetingHud.VoteStates.Results && __instance.state != MeetingHud.VoteStates.Proceeding;
+                    var states = __instance.playerStates;
+                    if (states == null) return;
+                    var state = __instance.state;
+                    bool voting = state != MeetingHud.VoteStates.Results && state != MeetingHud.VoteStates.Proceeding;
                     bool shot = false;
-                    foreach (var pva in __instance.playerStates) {
-                        if (pva == null || !pva.AmDead || !dead.Add(pva.TargetPlayerId)) continue;
+                    for (int i = 0; i < states.Length; i++) {
+                        var pva = states[i];
+                        if (!pva.Alive() || !pva.AmDead || !dead.Add(pva.TargetPlayerId)) continue;
                         if (!voting) continue;
                         var p = Helpers.playerById(pva.TargetPlayerId);
                         if (p != null && p.Data != null && p.Data.IsDead && !p.Data.Disconnected) shot = true;

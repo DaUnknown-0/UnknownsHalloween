@@ -30,6 +30,8 @@ using UnityEngine;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class ColdSpot {
         internal const string LogPrefix = "[Halloween/ColdSpot]";
         internal const byte SubPlace = 10;
@@ -45,7 +47,7 @@ namespace UnknownsHalloween {
                 On = CustomOption.Create(2190, t, "Ghost Cold Spots", false, null, true, null, "Ghost Cold Spots");
                 PerRound = CustomOption.Create(2191, t, "Cold Spots Per Ghost", PerRoundLabels, On);
                 Chill = CustomOption.Create(2192, t, "Cold Spot Chill", ChillLabels, On);
-                try { PerRound.selection = 1; Chill.selection = 0; } catch { }
+                HwMechanics.DefaultTo(PerRound, 1);
             } catch (Exception e) { HalloweenPlugin.Logger?.LogError($"{LogPrefix} options failed: {e}"); }
         }
 
@@ -165,7 +167,7 @@ namespace UnknownsHalloween {
         private static Sprite FrostSprite() {
             if (frostSprite != null) return frostSprite;
             const int w = 160, h = 90;
-            var px = new Color[w * h];
+            var px = new UnityEngine.Color[w * h];
             var noise = new System.Random(2192);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++) {
@@ -246,7 +248,7 @@ namespace UnknownsHalloween {
         }
 
         private static void Remove(Spot s) {
-            try { if (s.Go != null) UnityEngine.Object.Destroy(s.Go); } catch { }
+            try { if (s.Go.Alive()) UnityEngine.Object.Destroy(s.Go); } catch { }
             spots.Remove(s);
         }
 
@@ -265,7 +267,7 @@ namespace UnknownsHalloween {
             breaths.RemoveAll(b => b.Player == p.PlayerId);
             breaths.Add(new Breath { Player = p.PlayerId, Until = Time.time + BreathTime, Next = Time.time });
             Chills++;
-            LastChill = FormattableString.Invariant($"{p.Data.PlayerName} in spot {s.Owner}/{s.Slot} at {s.Pos.x:F2},{s.Pos.y:F2}");
+            LastChill = FormattableString.Invariant($"{p.Info().PlayerName} in spot {s.Owner}/{s.Slot} at {s.Pos.x:F2},{s.Pos.y:F2}");
             HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} chilled: {LastChill}");
             if (p == PlayerControl.LocalPlayer) {
                 frostUntil = Time.time + 1.6f;
@@ -283,15 +285,15 @@ namespace UnknownsHalloween {
             for (int i = spots.Count - 1; i >= 0; i--) {
                 var s = spots[i];
                 float age = Time.time - s.At;
-                if (age >= Life || s.Go == null) { Remove(s); continue; }
+                if (age >= Life || !s.Go.Alive()) { Remove(s); continue; }
                 float grow = Mathf.Clamp01(age / FormTime), melt = Mathf.Clamp01((Life - age) / 2.5f);
-                s.Go.transform.localScale = Vector3.one * Size * Mathf.SmoothStep(0.15f, 1f, grow);
-                s.Go.transform.localRotation = Quaternion.Euler(0f, 0f, age * 9f);
-                s.Sr.color = new Color(1f, 1f, 1f, 0.7f * grow * melt);
+                s.Go.SetScale(Vector3.one * Size * Mathf.SmoothStep(0.15f, 1f, grow));
+                s.Go.SetLocalRot(Quaternion.Euler(0f, 0f, age * 9f));
+                s.Sr.SetTint(new Color(1f, 1f, 1f, 0.7f * grow * melt));
                 if (age < FormTime) continue;
-                foreach (var p in PlayerControl.AllPlayerControls) {
+                foreach (var p in Engine.Everyone) {
                     if (!HwMechanics.IsAlive(p) || p.inVent || s.Chilled.Contains(p.PlayerId)) continue;
-                    if ((p.GetTruePosition() - s.Pos).sqrMagnitude > Radius * Radius) continue;
+                    if ((p.TruePos() - s.Pos).sqrMagnitude > Radius * Radius) continue;
                     ChillPlayer(s, p);
                 }
             }
@@ -299,7 +301,7 @@ namespace UnknownsHalloween {
             for (int i = breaths.Count - 1; i >= 0; i--) {
                 var b = breaths[i];
                 var p = Helpers.playerById(b.Player);
-                if (p == null || Time.time >= b.Until || !HwMechanics.IsAlive(p)) { breaths.RemoveAt(i); continue; }
+                if (!p.Alive() || Time.time >= b.Until || !HwMechanics.IsAlive(p)) { breaths.RemoveAt(i); continue; }
                 if (Time.time < b.Next) continue;
                 b.Next = Time.time + 0.38f;
                 if (!p.Visible || p.inVent) continue;
@@ -308,10 +310,10 @@ namespace UnknownsHalloween {
             for (int i = puffs.Count - 1; i >= 0; i--) {
                 var f = puffs[i];
                 float k = (Time.time - f.At) / 1.1f;
-                if (k >= 1f || f.Go == null) { try { if (f.Go != null) UnityEngine.Object.Destroy(f.Go); } catch { } puffs.RemoveAt(i); continue; }
-                f.Go.transform.position = f.From + new Vector3(f.Dir * 0.22f * k, 0.28f * k, 0f);
-                f.Go.transform.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.15f, k);
-                f.Sr.color = new Color(1f, 1f, 1f, 0.95f * (1f - k * k) * Mathf.Clamp01(k * 6f));
+                if (k >= 1f || !f.Go.Alive()) { try { if (f.Go.Alive()) UnityEngine.Object.Destroy(f.Go); } catch { } puffs.RemoveAt(i); continue; }
+                f.Go.SetPos(f.From + new Vector3(f.Dir * 0.22f * k, 0.28f * k, 0f));
+                f.Go.SetScale(Vector3.one * Mathf.Lerp(0.5f, 1.15f, k));
+                f.Sr.SetTint(new Color(1f, 1f, 1f, 0.95f * (1f - k * k) * Mathf.Clamp01(k * 6f)));
             }
         }
 
@@ -333,17 +335,17 @@ namespace UnknownsHalloween {
 
         private static void TickFrost() {
             bool want = Time.time < frostUntil;
-            if (!want) { if (frostSr != null) frostSr.enabled = false; return; }
-            if (frostSr == null) frostSr = TreatFx.UiSr("ColdSpotFrost", FrostSprite(), 154);
+            if (!want) { if (frostSr.Alive()) frostSr.SetEnabled(false); return; }
+            if (!frostSr.Alive()) frostSr = TreatFx.UiSr("ColdSpotFrost", FrostSprite(), 154);
             TreatFx.Cover(frostSr, -47f);
             float left = frostUntil - Time.time;
-            frostSr.color = new Color(1f, 1f, 1f, 0.8f * Mathf.Clamp01(left / 0.6f) * Mathf.Clamp01((1.6f - left) / 0.15f));
-            frostSr.enabled = true;
+            frostSr.SetTint(new Color(1f, 1f, 1f, 0.8f * Mathf.Clamp01(left / 0.6f) * Mathf.Clamp01((1.6f - left) / 0.15f)));
+            frostSr.SetEnabled(true);
         }
 
         private static AudioClip shiverClip;
         private static AudioClip Shiver() {
-            if (shiverClip != null) return shiverClip;
+            if (shiverClip.Alive()) return shiverClip;
             var noise = new System.Random(2191);
             float lp = 0f;
             shiverClip = TreatFx.MakeClip("coldspot_shiver", 0.9f, (t, len) => {
@@ -426,9 +428,10 @@ namespace UnknownsHalloween {
         static class SpeedPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (__instance == null || __instance.body == null) return;
+                    if (!ColdSpotDiagWalk.Active && Time.time >= localSlowUntil) return;      // the usual case first
+                    if (!__instance.Alive() || !__instance.body.Alive()) return;
                     var lp = PlayerControl.LocalPlayer;
-                    if (lp == null || __instance.myPlayer != lp) return;
+                    if (!lp.Alive() || __instance.myPlayer != lp) return;
                     if (ColdSpotDiagWalk.Active) __instance.body.velocity = ColdSpotDiagWalk.Dir * __instance.TrueSpeed;
                     if (Time.time < localSlowUntil) __instance.body.velocity *= SlowFactor;
                 } catch { }

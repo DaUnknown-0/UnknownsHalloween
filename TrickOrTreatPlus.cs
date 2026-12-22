@@ -37,6 +37,8 @@ using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using static TheOtherRoles.TheOtherRoles;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class TreatPlus {
         private const string LogPrefix = TrickOrTreat.LogPrefix;
         private static void Log(string s) => HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} {s}");
@@ -322,9 +324,9 @@ namespace UnknownsHalloween {
         }
 
         private static void PostTattle() {
-            if (tattlePosted || tattleNotes.Count == 0 || MeetingHud.Instance == null) return;
-            var hud = HudManager.InstanceExists ? HudManager.Instance : null;
-            if (hud == null || hud.Chat == null) return;
+            if (tattlePosted || tattleNotes.Count == 0 || !MeetingHud.Instance.Alive()) return;
+            var hud = Engine.Hud;
+            if (!hud.Alive() || !hud.Chat.Alive()) return;
             tattlePosted = true;
             bool de = TrickOrTreat.De();
             foreach (var (pid, room) in tattleNotes) {
@@ -363,14 +365,14 @@ namespace UnknownsHalloween {
         static class VentMintCanUsePatch {
             public static void Postfix(Vent __instance, [HarmonyArgument(0)] NetworkedPlayerInfo pc, ref bool canUse, ref bool couldUse, ref float __result) {
                 try {
-                    if (TrickOrTreat.active.Count == 0 || pc == null || pc.Object == null || pc.IsDead || couldUse) return;
+                    if (TrickOrTreat.active.Count == 0 || !pc.Alive() || !pc.Object.Alive() || pc.IsDead || couldUse) return;
                     var a = TrickOrTreat.Get(pc.PlayerId, Treat.VentMint);
                     if (a == null || a.Imp) return;
                     var o = pc.Object;
                     if (a.Entered && !o.inVent) return;
                     if (__instance.name.StartsWith("JackInTheBoxVent_")) return;
                     couldUse = o.CanMove || o.inVent;
-                    Vector3 center = o.Collider.bounds.center, at = __instance.transform.position;
+                    Vector3 center = o.Collider.bounds.center, at = __instance.Pos();
                     float d = Vector2.Distance(center, at);
                     canUse = couldUse && d <= __instance.UsableDistance && !PhysicsHelpers.AnythingBetween(o.Collider, center, at, Constants.ShipOnlyMask, false);
                     __result = d;
@@ -388,7 +390,7 @@ namespace UnknownsHalloween {
             }
             try {
                 var vb = HudManager.InstanceExists ? HudManager.Instance.ImpostorVentButton : null;
-                if (vb != null && !vb.isActiveAndEnabled && HudManager.Instance.ReportButton.isActiveAndEnabled) vb.Show();
+                if (vb.Alive() && !vb.isActiveAndEnabled && HudManager.Instance.ReportButton.isActiveAndEnabled) vb.Show();
             } catch { }
         }
 
@@ -490,7 +492,7 @@ namespace UnknownsHalloween {
         private static bool peekOpened;
         private static void OpenAdmin() {
             try {
-                var hud = HudManager.InstanceExists ? HudManager.Instance : null;
+                var hud = Engine.Hud;
                 if (hud == null) return;
                 if (!MapBehaviour.Instance || !MapBehaviour.Instance.isActiveAndEnabled) {
                     hud.InitMap();
@@ -628,7 +630,7 @@ namespace UnknownsHalloween {
             public static void Postfix() {
                 try {
                     var lp = PlayerControl.LocalPlayer;
-                    if (candyButton == null || lp == null) return;
+                    if (candyButton == null || !lp.Alive()) return;
                     bool de = TrickOrTreat.De();
                     if (WantsHome(lp)) { candyButton.Sprite = HomeSprite(); candyButton.buttonText = de ? "HEIM" : "HOME"; }
                     else { candyButton.Sprite = TrickSprite(); candyButton.buttonText = "TRICK"; }
@@ -666,7 +668,7 @@ namespace UnknownsHalloween {
         }
 
         private static Sprite HomeSprite() {
-            if (homeSprite != null) return homeSprite;
+            if (homeSprite.Alive()) return homeSprite;
             // a candy cane: red and white stripes, the hook at the top
             var c = new TreatFx.Canvas(128, 128);
             var red = TreatFx.C(0.88f, 0.12f, 0.16f); var white = TreatFx.C(0.98f, 0.96f, 0.94f);
@@ -683,7 +685,7 @@ namespace UnknownsHalloween {
         }
 
         private static Sprite TrickSprite() {
-            if (trickSprite != null) return trickSprite;
+            if (trickSprite.Alive()) return trickSprite;
             // a lollipop with a dark spiral and two little horns: the candy that bites back
             var c = new TreatFx.Canvas(128, 128);
             c.Line(64, 6, 64, 54, 6f, TreatFx.C(0.95f, 0.92f, 0.85f));
@@ -724,7 +726,7 @@ namespace UnknownsHalloween {
                 return;
             }
             var lp = PlayerControl.LocalPlayer;
-            if (lp == null) return;
+            if (!lp.Alive()) return;
             var mine = TrickOrTreat.active.TryGetValue(lp.PlayerId, out var l) ? l : null;
             TickCompass(HasFx(mine, Treat.CandyCornCompass) ? lp : null);
             TickFizz(HasFx(mine, Treat.FizzPop) ? lp : null);
@@ -771,34 +773,34 @@ namespace UnknownsHalloween {
         private static float compassSearch;
         private static Vector3 compassTarget;
         private static void TickCompass(PlayerControl lp) {
-            if (lp == null) {
-                if (compass != null) { try { if (compass.arrow != null) UnityEngine.Object.Destroy(compass.arrow); } catch { } compass = null; }
+            if (!lp.Alive()) {
+                if (compass != null) { try { if (compass.arrow.Alive()) UnityEngine.Object.Destroy(compass.arrow); } catch { } compass = null; }
                 return;
             }
             if (Time.time >= compassSearch) {
                 compassSearch = Time.time + 0.25f;
                 PlayerControl best = null; float bd = float.MaxValue;
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
-                    if (p == null || p == lp || !TrickOrTreat.IsAlive(p)) continue;
-                    float d = Vector2.Distance(lp.GetTruePosition(), p.GetTruePosition());
+                foreach (var p in Engine.Everyone) {
+                    if (!p.Alive() || p == lp || !TrickOrTreat.IsAlive(p)) continue;
+                    float d = Vector2.Distance(lp.TruePos(), p.TruePos());
                     if (d < bd) { bd = d; best = p; }
                 }
-                if (best == null) { TickCompass(null); return; }
-                compassTarget = best.transform.position;
+                if (!best.Alive()) { TickCompass(null); return; }
+                compassTarget = best.Pos();
             }
             if (compass == null) compass = new Arrow(new Color(1f, 0.78f, 0.25f));
             compass.Update(compassTarget);
-            compass.arrow.SetActive(true);
+            compass.arrow.SetOn(true);
         }
 
         // ---- Fizz Pop: TOR's Detective footprints of everyone, on this client only ----
         private static float fizzNext;
         private static void TickFizz(PlayerControl lp) {
-            if (lp == null || Time.time < fizzNext) return;
+            if (!lp.Alive() || Time.time < fizzNext) return;
             fizzNext = Time.time + Mathf.Max(0.25f, Detective.footprintIntervall);
             try {
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray())
-                    if (p != null && p != lp && TrickOrTreat.IsAlive(p) && !p.inVent) FootprintHolder.Instance.MakeFootprint(p);
+                foreach (var p in Engine.Everyone)
+                    if (p.Alive() && p != lp && TrickOrTreat.IsAlive(p) && !p.inVent) FootprintHolder.Instance.MakeFootprint(p);
             } catch (Exception e) { HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} footprints: {e.Message}"); fizzNext = Time.time + 5f; }
         }
 
@@ -808,22 +810,22 @@ namespace UnknownsHalloween {
         private static float frostSince = -1f;
         private static void TickFrost(bool want) {
             if (!want) {
-                if (frostSr != null) frostSr.enabled = false;
+                if (frostSr.Alive()) frostSr.SetEnabled(false);
                 frostSince = -1f;
                 return;
             }
             if (frostSince < 0f) { frostSince = Time.time; TreatFx.Play(Crackle(), 0.7f, 0f); }
-            if (frostSr == null) frostSr = TreatFx.UiSr("TreatFrost", FrostSprite(), 155);
+            if (!frostSr.Alive()) frostSr = TreatFx.UiSr("TreatFrost", FrostSprite(), 155);
             TreatFx.Cover(frostSr, -47f);
             float a = Mathf.Clamp01((Time.time - frostSince) / 0.25f);
-            frostSr.color = new Color(1f, 1f, 1f, 0.85f * a);
-            frostSr.enabled = true;
+            frostSr.SetTint(new Color(1f, 1f, 1f, 0.85f * a));
+            frostSr.SetEnabled(true);
         }
 
         private static Sprite FrostSprite() {
             if (frostSprite != null) return frostSprite;
             const int w = 160, h = 90;
-            var px = new Color[w * h];
+            var px = new UnityEngine.Color[w * h];
             var noise = new System.Random(21);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++) {
@@ -845,6 +847,7 @@ namespace UnknownsHalloween {
         // ---- Tattletale Taffy, live part: the impostors get an arrow to the eater for 10 s ----
         private static readonly Dictionary<byte, Arrow> tattleArrows = new();
         private static void TickTattleArrows(PlayerControl lp) {
+            if (TrickOrTreat.active.Count == 0 && tattleArrows.Count == 0) return;
             var want = wantBuf; want.Clear();
             if (TrickOrTreat.IsImp(lp) && TrickOrTreat.IsAlive(lp)) {
                 foreach (var kv in TrickOrTreat.active) {
@@ -854,17 +857,17 @@ namespace UnknownsHalloween {
                     var p = Helpers.playerById(kv.Key);
                     if (!TrickOrTreat.IsAlive(p)) continue;
                     want.Add(kv.Key);
-                    if (!tattleArrows.TryGetValue(kv.Key, out var arrow) || arrow == null || arrow.arrow == null) {
+                    if (!tattleArrows.TryGetValue(kv.Key, out var arrow) || arrow == null || !arrow.arrow.Alive()) {
                         arrow = new Arrow(new Color(1f, 0.25f, 0.25f));
                         tattleArrows[kv.Key] = arrow;
                     }
-                    arrow.Update(p.transform.position);
-                    arrow.arrow.SetActive(true);
+                    arrow.Update(p.Pos());
+                    arrow.arrow.SetOn(true);
                 }
             }
             foreach (var id in KeysOf(tattleArrows)) {
                 if (want.Contains(id)) continue;
-                try { if (tattleArrows[id]?.arrow != null) UnityEngine.Object.Destroy(tattleArrows[id].arrow); } catch { }
+                try { if ((tattleArrows[id]?.arrow).Alive()) UnityEngine.Object.Destroy(tattleArrows[id].arrow); } catch { }
                 tattleArrows.Remove(id);
             }
         }
@@ -884,7 +887,7 @@ namespace UnknownsHalloween {
                 if (TrickOrTreat.Has(id, Treat.GhostlyGum)) continue;
                 // still in a vent: try again next frame (audit 21.10.: removed anyway, he stayed see-through)
                 var p = Helpers.playerById(id);
-                if (p != null && p.inVent) continue;
+                if (p.Alive() && p.inVent) continue;
                 SetAlpha(p, 1f);
                 ghostly.Remove(id);
             }
@@ -892,29 +895,30 @@ namespace UnknownsHalloween {
 
         // force: the round reset, where nobody is left to try again later
         private static void SetAlpha(PlayerControl p, float a, bool force = false) {
-            try { if (p != null && p.cosmetics != null && (force || !p.inVent)) p.cosmetics.SetPhantomRoleAlpha(a); } catch { }
+            try { if (p.Alive() && p.cosmetics.Alive() && (force || !p.inVent)) p.cosmetics.SetPhantomRoleAlpha(a); } catch { }
         }
 
         // ---- Sticky Toffee (every client): a caramel glow under the stuck killer while it lasts ----
         private static readonly Dictionary<byte, SpriteRenderer> stickyGlows = new();
         private static void TickSticky(PlayerControl lp) {
+            if (stuckUntil.Count == 0 && stickyGlows.Count == 0) return;
             var want = wantBuf; want.Clear();
             float k = TreatFx.UiPerWorld();
             foreach (var kv in stuckUntil) {
                 var p = Helpers.playerById(kv.Key);
                 if (!TrickOrTreat.IsAlive(p) || p.inVent || Time.time >= kv.Value) continue;
-                if (p != lp && Vector2.Distance(p.GetTruePosition(), lp.GetTruePosition()) > 6f) continue;
-                if (!TreatFx.ToUi((Vector3)p.GetTruePosition() + new Vector3(0f, 0.05f, 0f), out var ui)) continue;
+                if (p != lp && Vector2.Distance(p.TruePos(), lp.TruePos()) > 6f) continue;
+                if (!TreatFx.ToUi((Vector3)p.TruePos() + new Vector3(0f, 0.05f, 0f), out var ui)) continue;
                 want.Add(kv.Key);
-                if (!stickyGlows.TryGetValue(kv.Key, out var sr) || sr == null) { sr = TreatFx.UiSr("sticky" + kv.Key, TreatFx.Glow(), 184); stickyGlows[kv.Key] = sr; }
-                sr.transform.position = ui + new Vector3(0f, 0f, 0.5f);
-                sr.transform.localScale = new Vector3(1.5f, 0.6f, 1f) * k;
-                sr.color = new Color(0.78f, 0.45f, 0.12f, 0.6f);
-                sr.enabled = true;
+                if (!stickyGlows.TryGetValue(kv.Key, out var sr) || !sr.Alive()) { sr = TreatFx.UiSr("sticky" + kv.Key, TreatFx.Glow(), 184); stickyGlows[kv.Key] = sr; }
+                sr.SetPos(ui + new Vector3(0f, 0f, 0.5f));
+                sr.SetScale(new Vector3(1.5f, 0.6f, 1f) * k);
+                sr.SetTint(new Color(0.78f, 0.45f, 0.12f, 0.6f));
+                sr.SetEnabled(true);
             }
             foreach (var id in KeysOf(stickyGlows)) {
                 if (want.Contains(id)) continue;
-                if (stickyGlows[id] != null) UnityEngine.Object.Destroy(stickyGlows[id].gameObject);
+                if (stickyGlows[id].Alive()) UnityEngine.Object.Destroy(stickyGlows[id].gameObject);
                 stickyGlows.Remove(id);
             }
         }
@@ -932,33 +936,33 @@ namespace UnknownsHalloween {
                     if (!HasFx(kv.Value, Treat.WrapperTrail)) continue;
                     var p = Helpers.playerById(kv.Key);
                     if (!TrickOrTreat.IsAlive(p) || p.inVent) continue;
-                    var at = p.GetTruePosition();
+                    var at = p.TruePos();
                     if (lastDrop.TryGetValue(kv.Key, out var last) && (at - last).sqrMagnitude < 0.9f * 0.9f) continue;
                     lastDrop[kv.Key] = at;
-                    if (wrappers.Count >= 150) { if (wrappers[0].sr != null) UnityEngine.Object.Destroy(wrappers[0].sr.gameObject); wrappers.RemoveAt(0); }
+                    if (wrappers.Count >= 150) { if (wrappers[0].sr.Alive()) UnityEngine.Object.Destroy(wrappers[0].sr.gameObject); wrappers.RemoveAt(0); }
                     var go = new GameObject("wrapper") { layer = 11 };
                     var pos = at + new Vector2((float)rnd.NextDouble() * 0.2f - 0.1f, (float)rnd.NextDouble() * 0.1f - 0.05f);
-                    go.transform.position = new Vector3(pos.x, pos.y, pos.y / 1000f + 0.0008f);
-                    go.transform.rotation = Quaternion.Euler(0f, 0f, (float)rnd.NextDouble() * 360f);
+                    go.SetPos(new Vector3(pos.x, pos.y, pos.y / 1000f + 0.0008f));
+                    go.SetRot(Quaternion.Euler(0f, 0f, (float)rnd.NextDouble() * 360f));
                     var sr = go.AddComponent<SpriteRenderer>();
-                    sr.sprite = Wrapper(rnd.Next(3));
+                    sr.SetSprite(Wrapper(rnd.Next(3)));
                     wrappers.Add((sr, t));
                 }
             }
             for (int i = wrappers.Count - 1; i >= 0; i--) {
                 var w = wrappers[i];
                 float age = t - w.born;
-                if (w.sr == null || age > WrapperLife) { if (w.sr != null) UnityEngine.Object.Destroy(w.sr.gameObject); wrappers.RemoveAt(i); continue; }
-                w.sr.color = new Color(1f, 1f, 1f, Mathf.Clamp01((WrapperLife - age) / 5f));
+                if (!w.sr.Alive() || age > WrapperLife) { if (w.sr.Alive()) UnityEngine.Object.Destroy(w.sr.gameObject); wrappers.RemoveAt(i); continue; }
+                w.sr.SetTint(new Color(1f, 1f, 1f, Mathf.Clamp01((WrapperLife - age) / 5f)));
             }
         }
 
         private static Sprite Wrapper(int v) {
-            if (wrapperSprites == null || wrapperSprites[v] == null) {
+            if (wrapperSprites == null || !wrapperSprites[v].Alive()) {
                 wrapperSprites ??= new Sprite[3];
                 var cols = new[] { TreatFx.C(1f, 0.55f, 0.12f), TreatFx.C(0.6f, 0.25f, 0.85f), TreatFx.C(0.35f, 0.85f, 0.35f) };
                 for (int i = 0; i < 3; i++) {
-                    if (wrapperSprites[i] != null) continue;
+                    if (wrapperSprites[i].Alive()) continue;
                     var c = new TreatFx.Canvas(40, 24);
                     var col = cols[i]; var dark = TreatFx.C(col.r * 0.6f, col.g * 0.6f, col.b * 0.6f);
                     c.Tri(14, 12, 3, 20, 3, 4, dark);          // twisted ends
@@ -1011,7 +1015,7 @@ namespace UnknownsHalloween {
         }
 
         private static AudioClip Crackle() {
-            if (crackleClip != null) return crackleClip;
+            if (crackleClip.Alive()) return crackleClip;
             var noise = new System.Random(9);
             crackleClip = TreatFx.MakeClip("treat_crackle", 0.5f, (t, len) => {
                 // ice: sparse sharp ticks over a falling hiss

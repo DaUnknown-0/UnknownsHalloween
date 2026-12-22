@@ -35,6 +35,8 @@ using TheOtherRoles;
 using UnityEngine;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwTaskSkins {
         internal const string LogPrefix = "[Halloween/Tasks]";
         internal static void Log(string s) => HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} {s}");
@@ -173,8 +175,8 @@ namespace UnknownsHalloween {
         /// <summary>Safety net next to the Begin postfixes: a minigame that opened without them gets its skin here.</summary>
         private static void Poll() {
             var cur = Minigame.Instance;
-            if (cur == null) { lastSeen = 0; return; }
-            int id = cur.GetInstanceID();
+            if (!cur.Alive()) { lastSeen = 0; return; }
+            int id = cur.Id();
             if (id != lastSeen) { lastSeen = id; pendingFrames = 10; }
             if (pendingFrames <= 0) return;
             pendingFrames--;
@@ -195,8 +197,7 @@ namespace UnknownsHalloween {
             try { Poll(); } catch (Exception e) { Warn("poll: " + e.Message); pendingFrames = 0; }
             for (int i = live.Count - 1; i >= 0; i--) {
                 var s = live[i];
-                bool gone;
-                try { gone = s.Owner == null || s.Owner.gameObject == null; } catch { gone = true; }
+                bool gone = !s.Owner.Alive();
                 if (gone) { live.RemoveAt(i); continue; }
                 try { s.Update(); } catch (Exception e) { Warn($"{s.GetType().Name} update: {e.Message}"); live.RemoveAt(i); }
             }

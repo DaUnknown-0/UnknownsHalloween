@@ -66,6 +66,8 @@ using static TheOtherRoles.TheOtherRoles;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     public static class Xenomorph {
         // Acid green: no other UC or TOR neutral uses it, and it reads on the black costume.
         public static readonly Color Color = new Color(0.62f, 0.92f, 0.18f);
@@ -115,7 +117,7 @@ namespace UnknownsHalloween {
         { isNeutral = true };
 
         public static bool IsLocalXenomorph() =>
-            active && xenomorph != null && PlayerControl.LocalPlayer != null
+            active && xenomorph.Alive() && PlayerControl.LocalPlayer.Alive()
             && xenomorph.PlayerId == PlayerControl.LocalPlayer.PlayerId;
         /// True while this player is the transformed creature (every client agrees: the form is synced).
         public static bool IsTransformed(byte playerId) => active && formActive && playerId == xenoPlayerId;
@@ -191,7 +193,7 @@ namespace UnknownsHalloween {
                 draftListDone = __result;
                 var make = AccessTools.Method(typeof(UCRoleDraft), "Make");
                 var entry = make.Invoke(null, new object[] {
-                    DraftId, "Xenomorph", Color, "Transform, hunt alone and be the last one standing", false,
+                    DraftId, "Xenomorph", (UnityEngine.Color)Color, "Transform, hunt alone and be the last one standing", false,
                     (Func<CustomOption>)(() => SpawnRate), (Func<CustomOption>)(() => SpawnMinPlayers),
                     (Action<byte>)MarkFromDraft, (Func<bool>)AllowedBesideJackal });
                 ((System.Collections.IList)__result).Add(entry);
@@ -232,9 +234,9 @@ namespace UnknownsHalloween {
         }
 
         // ---- helpers ----
-        private static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        private static bool IsAlive(PlayerControl p) => p != null && p.Data != null && !p.Data.IsDead && !p.Data.Disconnected;
-        private static bool InMeeting() => MeetingHud.Instance != null || ExileController.Instance != null;
+        private static bool AmHost() => Engine.AmHost;
+        private static bool IsAlive(PlayerControl p) => p.Alive() && p.Info().Alive() && !p.Info().IsDead && !p.Info().Disconnected;
+        private static bool InMeeting() => MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
         private static int LobbyPlayerCount() =>
             PlayerControl.AllPlayerControls.ToArray().Count(p => p != null && p.Data != null && !p.Data.Disconnected);
         private static float SpeedFactor() => 1f + 0.1f * Mathf.Clamp(FormSpeed?.getSelection() ?? 2, 0, SpeedLabels.Length - 1);
@@ -355,15 +357,15 @@ namespace UnknownsHalloween {
         private static float nextLookTry;
 
         private static void TickLook() {
-            if (!formActive || xenomorph == null) return;
+            if (!formActive || !xenomorph.Alive()) return;
             if (GlobalCamoActive()) return;
             try {
-                var hp = xenomorph.cosmetics != null ? xenomorph.cosmetics.hat : null;
-                bool wearing = hp != null && hp.Hat != null && hp.Hat.ProductId == CostumeHatId;
+                var hp = xenomorph.cosmetics.Alive() ? xenomorph.cosmetics.hat : null;
+                bool wearing = hp.Alive() && hp.Hat.Alive() && hp.Hat.ProductId == CostumeHatId;
                 if (lookApplied && wearing) return;
                 if (lookApplied && Time.time < nextLookTry) return;
                 nextLookTry = Time.time + 0.5f;
-                xenomorph.setLook(xenomorph.Data.PlayerName, 6, CostumeHatId, "", "", "");
+                xenomorph.setLook(xenomorph.Info().PlayerName, 6, CostumeHatId, "", "", "");
                 lookApplied = true;
             } catch { lookApplied = true; }   // a broken probe must never turn into a per-frame setLook storm
         }
@@ -375,11 +377,11 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix() {
                 try {
-                    if (!active || !formActive || xenomorph == null || xenomorph.cosmetics == null) return;
+                    if (!active || !formActive || !xenomorph.Alive() || !xenomorph.cosmetics.Alive()) return;
                     var me = PlayerControl.LocalPlayer;
-                    if (me == null || me.Data == null || me.Data.IsDead || me.PlayerId == xenoPlayerId) return;
+                    if (!me.Alive() || !me.Info().Alive() || me.Info().IsDead || me.PlayerId == xenoPlayerId) return;
                     var tag = xenomorph.cosmetics.nameText;
-                    if (tag != null && !string.IsNullOrEmpty(tag.text)) tag.text = "";
+                    if (tag.Alive() && !string.IsNullOrEmpty(tag.text)) tag.text = "";
                 } catch { }
             }
         }
@@ -509,7 +511,7 @@ namespace UnknownsHalloween {
                         if (killButton != null) killButton.MaxTimer = KillCooldown?.getFloat() ?? 10f;
                         if (formActive && IsAlive(xenomorph) && !InMeeting()) {
                             currentTarget = PlayerControlFixedUpdatePatch.setTarget();
-                            if (currentTarget != null) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Color);
+                            if (currentTarget.Alive()) PlayerControlFixedUpdatePatch.setPlayerOutline(currentTarget, Color);
                         } else currentTarget = null;
                     }
 
@@ -527,8 +529,8 @@ namespace UnknownsHalloween {
         static class SpeedPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!active || !formActive || __instance == null || !__instance.AmOwner || __instance.body == null) return;
-                    if (__instance.myPlayer == null || __instance.myPlayer.PlayerId != xenoPlayerId) return;
+                    if (!active || !formActive || !__instance.Alive() || !__instance.Mine() || !__instance.body.Alive()) return;
+                    if (!__instance.myPlayer.Alive() || __instance.myPlayer.PlayerId != xenoPlayerId) return;
                     __instance.body.velocity *= SpeedFactor();
                 } catch { }
             }
@@ -544,7 +546,7 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.Low)]
             public static void Postfix(ref float __result, ShipStatus __instance, [HarmonyArgument(0)] NetworkedPlayerInfo p) {
                 try {
-                    if (!active || !formActive || p == null || __instance == null || p.PlayerId != xenoPlayerId || p.IsDead) return;
+                    if (!active || !formActive || !p.Alive() || !__instance.Alive() || p.PlayerId != xenoPlayerId || p.IsDead) return;
                     if (Werewolf.active && Werewolf.wolfForm) return;
                     __result = Mathf.Max(__result, __instance.MaxLightRadius * GameOptionsManager.Instance.currentNormalGameOptions.ImpostorLightMod);
                 } catch { }
@@ -566,7 +568,7 @@ namespace UnknownsHalloween {
         static class VentCanUsePatch {
             public static void Postfix(Vent __instance, [HarmonyArgument(0)] NetworkedPlayerInfo pc, ref float __result, ref bool canUse, ref bool couldUse) {
                 try {
-                    if (!active || !formActive || pc == null || pc.PlayerId != xenoPlayerId || !(CanVent?.getBool() ?? true)) return;
+                    if (!active || !formActive || !pc.Alive() || pc.PlayerId != xenoPlayerId || !(CanVent?.getBool() ?? true)) return;
                     HalloweenModeRules.AllowVent(__instance, pc, ref __result, ref canUse, ref couldUse);
                 } catch { }
             }
@@ -574,22 +576,23 @@ namespace UnknownsHalloween {
 
         // ---- win: like the Jackal ----
         private static bool OtherKillerAlive() {
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray()) {
+            foreach (var p in Engine.Everyone) {
                 if (!IsAlive(p) || p.PlayerId == xenoPlayerId) continue;
-                if (p.Data.Role != null && p.Data.Role.IsImpostor) return true;
+                if (p.Info().Role.Alive() && p.Info().Role.IsImpostor) return true;
                 try {
-                    if (Jackal.jackal != null && Jackal.jackal.PlayerId == p.PlayerId) return true;
-                    if (Sidekick.sidekick != null && Sidekick.sidekick.PlayerId == p.PlayerId) return true;
+                    if (Jackal.jackal.Alive() && Jackal.jackal.PlayerId == p.PlayerId) return true;
+                    if (Sidekick.sidekick.Alive() && Sidekick.sidekick.PlayerId == p.PlayerId) return true;
                 } catch { }
-                if (Pelican.active && Pelican.pelican != null && Pelican.pelican.PlayerId == p.PlayerId) return true;
+                if (Pelican.active && Pelican.pelican.Alive() && Pelican.pelican.PlayerId == p.PlayerId) return true;
             }
             return false;
         }
 
         private static void TryWin() {
             if (!IsAlive(xenomorph) || InMeeting()) return;
-            if (AmongUsClient.Instance == null || !AmongUsClient.Instance.IsGameStarted) return;
-            int others = PlayerControl.AllPlayerControls.ToArray().Count(p => IsAlive(p) && p.PlayerId != xenoPlayerId);
+            if (!AmongUsClient.Instance.Alive() || !AmongUsClient.Instance.IsGameStarted) return;
+            int others = 0;
+            foreach (var p in Engine.Everyone) if (IsAlive(p) && p.PlayerId != xenoPlayerId) others++;
             // Armed as soon as anybody else was seen alive (a round that STARTS with him alone must not
             // end at once). The first version waited for two others: a test with a single opponent
             // never armed it, and he stood alone on the ship without winning (playtest 2026-10-05).

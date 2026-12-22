@@ -30,6 +30,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal sealed class TreatRules {
         public bool Enabled;
         public int Count = 6;
@@ -183,7 +185,7 @@ namespace UnknownsHalloween {
             float t = Time.realtimeSinceStartup;
             if (sendAt > 0f && t >= sendAt) { sendAt = -1f; Broadcast(); }
             // in the lobby every 20 s as a safety net (a guest whose join message got lost)
-            if (LobbyBehaviour.Instance != null && t >= resendAt) { resendAt = t + 20f; Broadcast(); }
+            if (t >= resendAt && LobbyBehaviour.Instance.Alive()) { resendAt = t + 20f; Broadcast(); }
         }
 
         [HarmonyPatch(typeof(AmongUsClient), nameof(AmongUsClient.OnGameJoined))]
@@ -332,7 +334,7 @@ namespace UnknownsHalloween {
                     int ii = i;
                     bool on = (r.Effects & (1UL << i)) != 0;
                     var pos = new Vector2(Pad + (i % eCols) * (ew + 12f), y - (i / eCols) * 50f);
-                    var col = on ? Dim(TreatFx.Tint((Treat)i)) : HalloweenUI.Grey;
+                    Color col = on ? Dim(TreatFx.Tint((Treat)i)) : (Color)HalloweenUI.Grey;
                     HalloweenUI.Button(card, TreatFx.Name((Treat)i), pos, new Vector2(ew, 42f), col,
                         Do(() => { ulong m = r.Effects ^ (1UL << ii); if (m != 0) r.Effects = m; }), out var txt, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), 16f);
                     if (!on) txt.color = HalloweenUI.Muted;
@@ -387,12 +389,12 @@ namespace UnknownsHalloween {
 
         internal static void Tick() {
             try {
-                if (root != null && Input.GetKeyDown(KeyCode.Escape)) Close();
-                bool lobby = LobbyBehaviour.Instance != null && ShipStatus.Instance == null;
-                if (!lobby) {
+                bool open = root.Alive(), ship = ShipStatus.Instance.Alive();
+                if (open && Input.GetKeyDown(KeyCode.Escape)) { Close(); open = false; }
+                if (ship || !LobbyBehaviour.Instance.Alive()) {
                     lobbySince = -1f;
-                    if (fallback != null) fallback.SetActive(false);
-                    if (root != null && ShipStatus.Instance != null && !TrickOrTreatDiag.On) Close();
+                    if (fallback.Alive()) fallback.SetOn(false);
+                    if (open && ship && !TrickOrTreatDiag.On) Close();
                     return;
                 }
                 if (lobbySince < 0f) lobbySince = Time.realtimeSinceStartup;
@@ -401,14 +403,14 @@ namespace UnknownsHalloween {
                     TryRegister();
                 }
                 bool wantFallback = !registered && Time.realtimeSinceStartup - lobbySince > 3f;
-                if (wantFallback && fallback == null) BuildFallback();
-                if (fallback != null && fallback.activeSelf != wantFallback) fallback.SetActive(wantFallback);
+                if (wantFallback && !fallback.Alive()) BuildFallback();
+                if (fallback.Alive()) fallback.SetOn(wantFallback);
             } catch { }
         }
 
         private static void TryRegister() {
             try {
-                if (AppDomain.CurrentDomain.GetData(AddKey) is not Action<string, int, Func<bool>, Func<string>, Action, Color> add) return;
+                if (AppDomain.CurrentDomain.GetData(AddKey) is not Action<string, int, Func<bool>, Func<string>, Action, UnityEngine.Color> add) return;
                 add("halloween.trickortreat", 60,
                     () => LobbyBehaviour.Instance != null,
                     () => "Trick or Treat" + (TreatSettings.Current.Enabled ? T(" (on)", " (an)") : ""),

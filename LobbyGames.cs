@@ -45,6 +45,8 @@ using UnityEngine;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class LobbyGames {
         internal const string LogPrefix = "[Halloween/Lobby]";
         internal const byte RpcId = 242;
@@ -63,15 +65,15 @@ namespace UnknownsHalloween {
         private static ConfigEntry<bool> cCarving;
         private static ConfigEntry<int> cBoo;
 
-        internal static bool AmHost() => AmongUsClient.Instance != null && AmongUsClient.Instance.AmHost;
-        internal static bool FreePlay() { try { return AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
+        internal static bool AmHost() => Engine.AmHost;
+        internal static bool FreePlay() { try { return AmongUsClient.Instance.Alive() && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
         internal static bool De() => TrickOrTreat.De();
         internal static string T(string en, string de) => De() ? de : en;
 
         /// <summary>In a lobby (not in a round). The self tests also count freeplay as one.</summary>
         internal static bool InLobby() {
-            if (LobbyGamesDiag.Active && ShipStatus.Instance != null && FreePlay()) return PlayerControl.LocalPlayer != null;
-            return LobbyBehaviour.Instance != null && ShipStatus.Instance == null && PlayerControl.LocalPlayer != null;
+            if (LobbyGamesDiag.Active && ShipStatus.Instance.Alive() && FreePlay()) return PlayerControl.LocalPlayer.Alive();
+            return LobbyBehaviour.Instance.Alive() && !ShipStatus.Instance.Alive() && PlayerControl.LocalPlayer.Alive();
         }
 
         internal static bool CanEdit() {
@@ -195,7 +197,7 @@ namespace UnknownsHalloween {
         private static bool helloSent;
 
         internal static bool HasMod(PlayerControl p) {
-            if (p == null) return false;
+            if (!p.Alive()) return false;
             if (p == PlayerControl.LocalPlayer || FreePlay() || LobbyGamesDiag.Active) return true;
             return modded.Contains(p.PlayerId);
         }
@@ -208,7 +210,7 @@ namespace UnknownsHalloween {
         internal static int CurrentGameId() {
             try {
                 var ac = AmongUsClient.Instance;
-                if (ac == null || ac.GameState == InnerNet.InnerNetClient.GameStates.NotJoined) return int.MinValue;
+                if (!ac.Alive() || ac.GameState == InnerNet.InnerNetClient.GameStates.NotJoined) return int.MinValue;
                 return ac.GameId;
             } catch { return int.MinValue; }
         }
@@ -308,7 +310,7 @@ namespace UnknownsHalloween {
             if (registered || Time.realtimeSinceStartup < nextTry) return;
             nextTry = Time.realtimeSinceStartup + 1f;
             try {
-                if (AppDomain.CurrentDomain.GetData(AddKey) is not Action<string, int, Func<bool>, Func<string>, Action, Color> add) return;
+                if (AppDomain.CurrentDomain.GetData(AddKey) is not Action<string, int, Func<bool>, Func<string>, Action, UnityEngine.Color> add) return;
                 add("halloween.carving", 61, () => LobbyBehaviour.Instance != null,
                     () => "Pumpkin Carving" + (CarvingOn ? T(" (on)", " (an)") : ""), LobbyCards.OpenCarving, Pumpkin);
                 add("halloween.boo", 62, () => LobbyBehaviour.Instance != null,
@@ -321,8 +323,8 @@ namespace UnknownsHalloween {
         internal static string NameOf(byte pid) {
             if (PumpkinCarving.FakeNames.TryGetValue(pid, out var n)) return n;
             try {
-                foreach (var p in PlayerControl.AllPlayerControls.ToArray())
-                    if (p != null && p.PlayerId == pid && p.Data != null) return p.Data.PlayerName;
+                foreach (var p in Engine.Everyone)
+                    if (p.Alive() && p.PlayerId == pid && p.Info().Alive()) return p.Info().PlayerName;
             } catch { }
             return "?";
         }
@@ -335,14 +337,14 @@ namespace UnknownsHalloween {
         private static float refreshAt;
         internal static bool IsOpen => root != null;
 
-        internal static void Close() { if (root != null) UnityEngine.Object.Destroy(root); root = null; which = 0; }
-        internal static void RefreshIfOpen() { if (root != null) { int w = which; Close(); if (w == 1) OpenCarving(); else if (w == 2) OpenBoo(); } }
+        internal static void Close() { if (root.Alive()) UnityEngine.Object.Destroy(root); root = null; which = 0; }
+        internal static void RefreshIfOpen() { if (root.Alive()) { int w = which; Close(); if (w == 1) OpenCarving(); else if (w == 2) OpenBoo(); } }
         internal static void OpenCarving() => Open(1);
         internal static void OpenBoo() => Open(2);
 
         internal static void Tick() {
             LobbyGames.TryRegisterMenu();
-            if (root == null) return;
+            if (!root.Alive()) return;
             if (Input.GetKeyDown(KeyCode.Escape)) { Close(); return; }
             // the live parts (timers, counts): rebuilt when something shown has changed, checked twice a second
             if (Time.realtimeSinceStartup < refreshAt) return;

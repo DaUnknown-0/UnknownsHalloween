@@ -47,6 +47,8 @@ using UnknownsCollection;
 using static TheOtherRoles.TheOtherRoles;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal enum Treat : byte {
         IronTaffy, SugarRush, CinnamonStick, NightOwl, ShortcutCaramel, PrizeInside, GuidingMint, LuckyLolly,
         EchoDrop, RockCandy, FogFudge, ExtraChore, Hiccups, LightsOut, Earmuffs, Jinkies, Butterfingers, Glowing,
@@ -129,10 +131,10 @@ namespace UnknownsHalloween {
         // These run every frame from Tick: Unity's == / != returns a bool that Il2CppInterop boxes on the
         // il2cpp heap, so the checks use the managed reference plus the native pointer instead (2026-11-13).
         internal static bool Live(UnityEngine.Object o) => !ReferenceEquals(o, null) && o.m_CachedPtr != IntPtr.Zero;
-        internal static bool AmHost() => Live(AmongUsClient.Instance) && AmongUsClient.Instance.AmHost;
-        internal static bool IsAlive(PlayerControl p) => Live(p) && !ReferenceEquals(p.Data, null) && p.Data.m_CachedPtr != IntPtr.Zero && !p.Data.IsDead && !p.Data.Disconnected;
+        internal static bool AmHost() => Engine.AmHost;
+        internal static bool IsAlive(PlayerControl p) => HwMechanics.IsAlive(p);
         internal static bool InMeeting() => Live(MeetingHud.Instance) || Live(ExileController.Instance);
-        internal static bool FreePlay() { try { return AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
+        internal static bool FreePlay() { try { return AmongUsClient.Instance.Alive() && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
         internal static bool InRound() {
             try {
                 var ac = AmongUsClient.Instance;
@@ -142,7 +144,7 @@ namespace UnknownsHalloween {
         }
         internal static bool? LangOverride;           // the self test writes both languages
         internal static bool De() { if (LangOverride.HasValue) return LangOverride.Value; try { return UCLocalization.ActiveCode == "german"; } catch { return false; } }
-        internal static bool IsImp(PlayerControl p) { try { return p != null && p.Data != null && p.Data.Role != null && p.Data.Role.IsImpostor; } catch { return false; } }
+        internal static bool IsImp(PlayerControl p) { try { return p.Alive() && p.Info().Alive() && p.Info().Role.Alive() && p.Info().Role.IsImpostor; } catch { return false; } }
 
         internal static Treat EffectOf(byte kind) {
             EnsureMapping();
@@ -470,8 +472,8 @@ namespace UnknownsHalloween {
         internal static Candy NearestCandy(PlayerControl lp, out float dist) {
             dist = float.MaxValue;
             Candy best = null;
-            if (lp == null) return null;
-            var me = lp.GetTruePosition();
+            if (!lp.Alive()) return null;
+            var me = lp.TruePos();
             foreach (var c in candies) {
                 if (c.Eaten || c.Pending || c.Cab != TreatCabinets.None) continue;     // cabinet candies come out by searching
                 float d = Vector2.Distance(me, c.Pos);
@@ -699,19 +701,19 @@ namespace UnknownsHalloween {
         private static void RecompleteTick() {
             if (recompleteIds.Count == 0) return;
             var me = PlayerControl.LocalPlayer;
-            if (me == null || me.Data == null || me.Data.Tasks == null || me.myTasks == null) return;
+            if (!me.Alive() || !me.Info().Alive() || me.Info().Tasks == null || me.myTasks == null) return;
             bool landed = true;
             foreach (uint id in recompleteIds) {
-                var info = me.Data.FindTaskById(id);
+                var info = me.Info().FindTaskById(id);
                 if (info == null || info.Complete) landed = false;
                 bool obj = false;
-                foreach (var t in me.myTasks) if (t != null && t.Id == id) { obj = true; break; }
+                foreach (var t in me.myTasks) if (t.Alive() && t.Id == id) { obj = true; break; }
                 if (!obj) landed = false;
             }
             if (!landed && Time.time - recompleteSince < 3f) return;
             int n = 0;
             foreach (uint id in recompleteIds) {
-                var info = me.Data.FindTaskById(id);
+                var info = me.Info().FindTaskById(id);
                 if (info == null || info.Complete) continue;
                 try { me.RpcCompleteTask(id); n++; } catch { }
             }
@@ -894,8 +896,12 @@ namespace UnknownsHalloween {
             foreach (var a in l.ToList()) End(a, why);
         }
 
-        internal static bool Has(byte pid, Treat fx) => active.TryGetValue(pid, out var l) && l.Any(a => a.Fx == fx && !a.Used);
-        internal static ActiveTreat Get(byte pid, Treat fx) => active.TryGetValue(pid, out var l) ? l.FirstOrDefault(a => a.Fx == fx && !a.Used) : null;
+        internal static bool Has(byte pid, Treat fx) => Get(pid, fx) != null;
+        internal static ActiveTreat Get(byte pid, Treat fx) {        // asked every frame: no LINQ, no closure
+            if (active.Count == 0 || !active.TryGetValue(pid, out var l)) return null;
+            foreach (var a in l) if (a.Fx == fx && !a.Used) return a;
+            return null;
+        }
 
         // ---- one-shot helpers (eater's own client) ----
         private static string CompleteRandomTask() {
@@ -1058,6 +1064,8 @@ namespace UnknownsHalloween {
         }
 
         // ================================================================ tick (every frame, every client)
+        private static readonly List<byte> eaters = new();
+        private static readonly List<ActiveTreat> running = new();
         internal static void Tick() {
             try {
                 TreatSettings.Tick();
@@ -1084,18 +1092,25 @@ namespace UnknownsHalloween {
                 float dt = Time.deltaTime;
                 // the shields and Butterfingers sit on TOR's kill check; tiering can drop that detour (HwKillCheckGuard.cs)
                 if (active.Count > 0) HwKillCheckGuard.Watch("the treats");
-                foreach (var kv in active.ToList()) {
-                    var p = Helpers.playerById(kv.Key);
-                    if (!IsAlive(p)) { if (kv.Value.Count > 0) EndAll(kv.Key, "eater died"); continue; }
-                    foreach (var a in kv.Value.ToList()) {
-                        if (a.Round) continue;
-                        a.Left -= dt;
-                        if (a.Left <= 0f) End(a, "time up");
+                if (active.Count > 0) {
+                    // ending an effect changes the lists: walk over reused copies
+                    eaters.Clear();
+                    eaters.AddRange(active.Keys);
+                    foreach (byte pid in eaters) {
+                        if (!active.TryGetValue(pid, out var l) || l.Count == 0) continue;
+                        if (!IsAlive(Helpers.playerById(pid))) { EndAll(pid, "eater died"); continue; }
+                        running.Clear();
+                        running.AddRange(l);
+                        foreach (var a in running) {
+                            if (a.Round) continue;
+                            a.Left -= dt;
+                            if (a.Left <= 0f) End(a, "time up");
+                        }
                     }
                 }
                 if (pendingKillDelta != 0f) {
                     var lp = PlayerControl.LocalPlayer;
-                    if (lp != null && lp.killTimer > 0.05f) { ApplyKillDelta(pendingKillDelta); pendingKillDelta = 0f; }
+                    if (lp.Alive() && lp.killTimer > 0.05f) { ApplyKillDelta(pendingKillDelta); pendingKillDelta = 0f; }
                 }
                 RecompleteTick();
                 TreatFx.Tick(false);
@@ -1174,10 +1189,11 @@ namespace UnknownsHalloween {
         static class SpeedOwnerPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (!__instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if (active.Count == 0 && !TreatPlus.AnyStuck && !TrickOrTreatDiag.On) return;      // the usual case first
+                    if (!__instance.Mine() || !__instance.myPlayer.Alive() || !__instance.myPlayer.Info().Alive()) return;
                     TrickOrTreatDiag.DriveWalk(__instance);
                     if (active.Count == 0 && !TreatPlus.AnyStuck) return;
-                    if (__instance.myPlayer.Data.IsDead || !__instance.myPlayer.CanMove) return;
+                    if (__instance.myPlayer.Info().IsDead || !__instance.myPlayer.CanMove) return;
                     byte pid = __instance.myPlayer.PlayerId;
                     if (Has(pid, Treat.ReverseGummy)) __instance.body.velocity = -__instance.body.velocity;   // the owner's input only
                     float m = SpeedMult(pid);
@@ -1191,9 +1207,9 @@ namespace UnknownsHalloween {
         static class SpeedRemotePatch {
             public static void Postfix(CustomNetworkTransform __instance) {
                 try {
-                    if ((active.Count == 0 && !TreatPlus.AnyStuck) || __instance.AmOwner || __instance.myPlayer == null || __instance.myPlayer.Data == null) return;
+                    if ((active.Count == 0 && !TreatPlus.AnyStuck) || __instance.Mine() || !__instance.myPlayer.Alive() || !__instance.myPlayer.Info().Alive()) return;
                     float m = SpeedMult(__instance.myPlayer.PlayerId);
-                    if (Mathf.Abs(m - 1f) < 0.0001f || __instance.myPlayer.Data.IsDead) return;
+                    if (Mathf.Abs(m - 1f) < 0.0001f || __instance.myPlayer.Info().IsDead) return;
                     __instance.body.velocity *= m;
                 } catch { }
             }
@@ -1205,7 +1221,7 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.LowerThanNormal)]
             public static void Postfix(ref float __result, ShipStatus __instance, [HarmonyArgument(0)] NetworkedPlayerInfo p) {
                 try {
-                    if (active.Count == 0 || p == null || p.IsDead || __instance == null) return;
+                    if (active.Count == 0 || !p.Alive() || p.IsDead || !__instance.Alive()) return;
                     float m = VisionMult(p.PlayerId, out bool dark);
                     if (m != 1f) __result *= m;
                     if (dark) __result = Mathf.Min(__result, __instance.MinLightRadius * 0.6f);
@@ -1219,15 +1235,15 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.Last)]
             public static void Postfix(PlayerControl __instance) {
                 try {
-                    if (active.Count == 0 || __instance == null) return;
+                    if (active.Count == 0 || !__instance.Alive()) return;
                     float f = SizeFactor(__instance.PlayerId);
                     if (f == 1f) return;
                     if (Camouflager.camouflageTimer > 0f || Helpers.MushroomSabotageActive()) return;
-                    if (Mini.mini != null && Mini.mini.PlayerId == __instance.PlayerId) return;
+                    if (Mini.mini.Alive() && Mini.mini.PlayerId == __instance.PlayerId) return;
                     float scale = 0.7f * f;
-                    __instance.transform.localScale = new Vector3(scale, scale, 1f);
+                    __instance.SetScale(new Vector3(scale, scale, 1f));
                     var col = __instance.Collider.CastFast<CircleCollider2D>();
-                    if (col != null) col.radius = Mini.defaultColliderRadius * 0.7f / scale;   // the body keeps its vanilla footprint
+                    if (col.Alive()) col.radius = Mini.defaultColliderRadius * 0.7f / scale;   // the body keeps its vanilla footprint
                 } catch { }
             }
         }
@@ -1274,11 +1290,11 @@ namespace UnknownsHalloween {
         static class ConsolePatch {
             public static void Postfix(Console __instance, [HarmonyArgument(0)] NetworkedPlayerInfo pc, ref bool canUse, ref bool couldUse, ref float __result) {
                 try {
-                    if (active.Count == 0 || pc == null || pc.Object == null || !couldUse) return;
+                    if (active.Count == 0 || !pc.Alive() || !pc.Object.Alive() || !couldUse) return;
                     var a = Get(pc.PlayerId, Treat.Butterfingers);
                     if (a == null || a.Imp) return;
                     var task = __instance.FindTask(pc.Object);
-                    if (task == null || task.TryCast<NormalPlayerTask>() == null) return;      // sabotage fixes stay open
+                    if (!task.Alive() || !task.TryCast<NormalPlayerTask>().Alive()) return;      // sabotage fixes stay open
                     canUse = couldUse = false;
                     __result = float.MaxValue;
                 } catch { }
@@ -1289,7 +1305,7 @@ namespace UnknownsHalloween {
         static class VentPatch {
             public static void Postfix([HarmonyArgument(0)] NetworkedPlayerInfo pc, ref bool canUse, ref bool couldUse, ref float __result) {
                 try {
-                    if (active.Count == 0 || pc == null || pc.Object == null || pc.Object.inVent) return;    // never lock anyone in
+                    if (active.Count == 0 || !pc.Alive() || !pc.Object.Alive() || pc.Object.inVent) return;    // never lock anyone in
                     var a = Get(pc.PlayerId, Treat.Butterfingers);
                     if (a == null || !a.Imp) return;
                     canUse = couldUse = false;

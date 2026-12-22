@@ -22,6 +22,8 @@ using Object = UnityEngine.Object;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     private static readonly string[] GraveOwnerHashes =
@@ -85,10 +87,10 @@ internal sealed partial class HollowmereWorld
     {
         if (!_tasksTrimmed) { try { TrimTasks(); } catch { } }
         if (Time.time >= _nextValveCheck) { _nextValveCheck = Time.time + 0.5f; try { OneStepValve(); } catch { } }
-        if (_graveSr == null) return;
+        if (!_graveSr.Alive()) return;
         if (_graveShown) { GraveAnimate(); return; }
         RememberFishbonePet();
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        bool meeting = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
         if (meeting) { _graveSawMeeting = true; _graveNoMeetingSince = -1f; return; }
         if (!_graveSawMeeting) return;
         // Meeting vorbei: eine Sekunde ohne MeetingHud und Rauswurf abwarten (dazwischen kann ein Bild ohne beides liegen,
@@ -97,12 +99,12 @@ internal sealed partial class HollowmereWorld
         if (Time.time - _graveNoMeetingSince < 1f) return;
         _graveSawMeeting = false;
         PlayerControl pick = null;
-        foreach (var p in PlayerControl.AllPlayerControls.ToArray())
+        foreach (var p in Engine.Everyone)
         {
-            if (p == null || p.Data == null || !p.Data.IsDead || p.Data.Disconnected) continue;
-            if (pick == null || p.PlayerId < pick.PlayerId) pick = p;
+            if (!p.Alive() || !p.Info().Alive() || !p.Info().IsDead || p.Info().Disconnected) continue;
+            if (!pick.Alive() || p.PlayerId < pick.PlayerId) pick = p;
         }
-        if (pick != null) ShowGrave(pick);
+        if (pick.Alive()) ShowGrave(pick);
     }
 
     // ------------------------------------------------------------------ Task ohne Konsole
@@ -116,7 +118,7 @@ internal sealed partial class HollowmereWorld
     {
         if (_tasksTrimmed) return;
         var ship = ShipStatus.Instance;
-        if (ship == null) return;
+        if (!ship.Alive()) return;
         _tasksTrimmed = true;
         int before = Count(ship.CommonTasks) + Count(ship.ShortTasks) + Count(ship.LongTasks);
         ship.CommonTasks = WithoutAsteroids(ship.CommonTasks);
@@ -137,18 +139,18 @@ internal sealed partial class HollowmereWorld
     private static void OneStepValve()
     {
         var ship = ShipStatus.Instance;
-        if (ship != null)
+        if (ship.Alive())
             foreach (var arr in new[] { ship.CommonTasks, ship.ShortTasks, ship.LongTasks })
                 if (arr != null)
                     foreach (var t in arr)
-                        if (t != null && t.TaskType == TaskTypes.ResetBreakers && t.MaxStep > 1) t.MaxStep = 1;
+                        if (t.Alive() && t.TaskType == TaskTypes.ResetBreakers && t.MaxStep > 1) t.MaxStep = 1;
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.myTasks == null) return;
+        if (!lp.Alive() || lp.myTasks == null) return;
         foreach (var pt in lp.myTasks)
         {
-            if (pt == null || pt.TaskType != TaskTypes.ResetBreakers) continue;
+            if (!pt.Alive() || pt.TaskType != TaskTypes.ResetBreakers) continue;
             var n = pt.TryCast<NormalPlayerTask>();
-            if (n == null || n.IsComplete || n.taskStep != 0 || n.MaxStep <= 1) continue;
+            if (!n.Alive() || n.IsComplete || n.taskStep != 0 || n.MaxStep <= 1) continue;
             n.MaxStep = 1;
             n.ShowTaskStep = false;
             HalloweenPlugin.Logger.LogInfo($"{LogPrefix} boiler pressure: one pass instead of several");
@@ -163,13 +165,13 @@ internal sealed partial class HollowmereWorld
         // 28.10.: auf der grossen Manor gibt es auch "Align Engine Output" nicht mehr (der Generator steht als eigene Aufgabe im
         // Crew Camp, villa_layout.DROP_CONSOLES_LARGE)
         bool large = HollowmereMap.Large;
-        foreach (var t in a) if (t == null || (t.TaskType != TaskTypes.ClearAsteroids && !(large && t.TaskType == TaskTypes.AlignEngineOutput))) keep.Add(t);
+        foreach (var t in a) if (!t.Alive() || (t.TaskType != TaskTypes.ClearAsteroids && !(large && t.TaskType == TaskTypes.AlignEngineOutput))) keep.Add(t);
         return keep.Count == a.Length ? a : new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<NormalPlayerTask>(keep.ToArray());
     }
 
     private static bool GraveMatches(PlayerControl p, string[] hashes)
     {
-        try { return p != null && p.Data != null && (HashIn(p.Data.Puid, hashes) || HashIn(p.Data.FriendCode, hashes)); }
+        try { return p.Alive() && p.Info().Alive() && (HashIn(p.Info().Puid, hashes) || HashIn(p.Info().FriendCode, hashes)); }
         catch { return false; }
     }
 
@@ -193,12 +195,12 @@ internal sealed partial class HollowmereWorld
         _nextPetLook = Time.time + 2f;
         try
         {
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray())
+            foreach (var p in Engine.Everyone)
             {
-                if (p == null || p.Data == null || p.Data.IsDead || !GraveMatches(p, GraveFishboneHashes)) continue;
-                var pet = p.cosmetics != null ? p.cosmetics.currentPet : null;
-                var sr = pet != null ? pet.GetComponentInChildren<SpriteRenderer>() : null;
-                if (sr == null || sr.sprite == null) return;
+                if (!p.Alive() || !p.Info().Alive() || p.Info().IsDead || !GraveMatches(p, GraveFishboneHashes)) continue;
+                var pet = p.cosmetics.Alive() ? p.cosmetics.currentPet : null;
+                var sr = pet.Alive() ? pet.GetComponentInChildren<SpriteRenderer>() : null;
+                if (!sr.Alive() || !sr.HasSprite()) return;
                 _fishbonePetSprite = sr.sprite;
                 _fishbonePetMat = sr.sharedMaterial;
                 return;
@@ -223,9 +225,9 @@ internal sealed partial class HollowmereWorld
     {
         var go = new GameObject(name) { layer = _graveSr.gameObject.layer };
         go.transform.SetParent(_graveSr.transform, false);
-        go.transform.localPosition = local;
+        go.SetLocalPos(local);
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = sprite;
+        sr.SetSprite(sprite);
         sr.sortingLayerID = _graveSr.sortingLayerID;
         sr.sortingOrder = _graveSr.sortingOrder + order;
         return sr;
@@ -236,26 +238,26 @@ internal sealed partial class HollowmereWorld
         try
         {
             var orig = _graveSr.sprite;
-            if (orig == null) return;
-            var size = orig.rect.size;
+            if (!orig.Alive()) return;
+            Vector2 size = orig.rect.size;
             float ppu = orig.pixelsPerUnit;
             var pivot = new Vector2(orig.pivot.x / size.x, orig.pivot.y / size.y);
             var grave = LoadEggSprite(GraveRes, pivot, ppu);
-            if (grave == null) return;
-            _graveSr.sprite = grave;
+            if (!grave.Alive()) return;
+            _graveSr.SetSprite(grave);
             _graveShown = true;
             Vector3 At(Vector2 frac, float z) => new((frac.x - pivot.x) * size.x / ppu, (frac.y - pivot.y) * size.y / ppu, z);
             bool owner = GraveMatches(p, GraveOwnerHashes);
-            string name = p.Data.PlayerName ?? "?";
+            string name = p.Info().PlayerName ?? "?";
 
             // Inschrift: dunkles Grau, wie eingemeisselt
             _graveText = new GameObject("GraveInscription") { layer = _graveSr.gameObject.layer };
             _graveText.transform.SetParent(_graveSr.transform, false);
-            _graveText.transform.localPosition = At(GraveNameAt, -0.001f);
+            _graveText.SetLocalPos(At(GraveNameAt, -0.001f));
             var t = _graveText.AddComponent<TMPro.TextMeshPro>();
             // 28.10. (n58, DrSuspect): die Halloween-Schrift war auf dem Stein schwer zu lesen; die schlichte Spielschrift
             var f = TMPro.TMP_Settings.defaultFontAsset ?? HalloweenUI.Font();
-            if (f != null) t.font = f;
+            if (f.Alive()) t.font = f;
             // 29.10. (User: "text deutlich deutlicher"): fett, fast schwarz, groesseres Feld und eine helle Kante wie
             // eingemeisselter Stein, damit die Schrift sich vom grauen Stein abhebt
             t.fontStyle = TMPro.FontStyles.Bold;
@@ -269,18 +271,18 @@ internal sealed partial class HollowmereWorld
             t.rectTransform.sizeDelta = new Vector2(size.x * 0.29f / ppu, size.y * (owner ? 0.26f : 0.2f) / ppu);
             t.text = owner ? $"R.I.P.\n{name}\n<size=78%>still coding</size>" : $"R.I.P.\n{name}";
             var mr = t.GetComponent<MeshRenderer>();
-            if (mr != null) { mr.sortingLayerID = _graveSr.sortingLayerID; mr.sortingOrder = _graveSr.sortingOrder + 1; }
+            if (mr.Alive()) { mr.sortingLayerID = _graveSr.sortingLayerID; mr.sortingOrder = _graveSr.sortingOrder + 1; }
 
             if (owner) ShowLaptop(At(GraveMoundAt, -0.002f), ppu);
-            if (GraveMatches(p, GraveFishboneHashes) && _fishbonePetSprite != null)
+            if (GraveMatches(p, GraveFishboneHashes) && _fishbonePetSprite.Alive())
             {
                 // 28.10. (n58): kleiner und oben rechts auf dem Grabstein statt unten daneben
                 var pet = GraveChild("GravePet", _fishbonePetSprite, At(new Vector2(0.86f, 0.74f), -0.003f), 3);
-                pet.transform.localScale *= 0.6f;
-                if (_fishbonePetMat != null) pet.sharedMaterial = _fishbonePetMat;
+                pet.SetScale(pet.Scale() * (0.6f));
+                if (_fishbonePetMat.Alive()) pet.sharedMaterial = _fishbonePetMat;
                 _gravePet = pet.gameObject;
-                _gravePetBase = pet.transform.localPosition;
-                _gravePetScale = pet.transform.localScale;
+                _gravePetBase = pet.LocalPos();
+                _gravePetScale = pet.Scale();
             }
             HalloweenPlugin.Logger.LogInfo($"{LogPrefix} the open grave is taken now");
         }
@@ -290,11 +292,11 @@ internal sealed partial class HollowmereWorld
     private void ShowLaptop(Vector3 at, float ppu)
     {
         var lap = LoadEggSprite(LaptopRes, new Vector2(0.5f, 0.5f), 1f);
-        if (lap == null) return;
+        if (!lap.Alive()) return;
         // Laptop 0,55 m breit
         float scale = 0.55f / lap.rect.width;
         var lsr = GraveChild("GraveLaptop", lap, at, 2);
-        lsr.transform.localScale = new Vector3(scale, scale, 1f);          // Einheiten wie das Grab-Sprite (Meter)
+        lsr.SetScale(new Vector3(scale, scale, 1f));          // Einheiten wie das Grab-Sprite (Meter)
         // Matrix-Code: kleine Textur, Punktfilter, Spalten mit fallenden hellen Koepfen
         _matrixTex = new Texture2D(MatrixW, MatrixH, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         _matrixTex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
@@ -307,10 +309,10 @@ internal sealed partial class HollowmereWorld
         var msr = new GameObject("GraveLaptopScreen") { layer = lsr.gameObject.layer };
         msr.transform.SetParent(lsr.transform, false);
         float w = lap.rect.width, h = lap.rect.height;
-        msr.transform.localPosition = new Vector3((LaptopScreen.center.x - 0.5f) * w, (LaptopScreen.center.y - 0.5f) * h, -0.0005f);
-        msr.transform.localScale = new Vector3(LaptopScreen.width * w / MatrixW, LaptopScreen.height * h / MatrixH, 1f);
+        msr.SetLocalPos(new Vector3((LaptopScreen.center.x - 0.5f) * w, (LaptopScreen.center.y - 0.5f) * h, -0.0005f));
+        msr.SetScale(new Vector3(LaptopScreen.width * w / MatrixW, LaptopScreen.height * h / MatrixH, 1f));
         var s = msr.AddComponent<SpriteRenderer>();
-        s.sprite = mx;
+        s.SetSprite(mx);
         s.sortingLayerID = lsr.sortingLayerID;
         s.sortingOrder = lsr.sortingOrder + 1;
         StepMatrix();
@@ -319,18 +321,18 @@ internal sealed partial class HollowmereWorld
     private void GraveAnimate()
     {
         float now = Time.time;
-        if (_matrixTex != null && now >= _nextMatrix) { _nextMatrix = now + 0.07f; StepMatrix(); }
-        if (_gravePet != null)
+        if (_matrixTex.Alive() && now >= _nextMatrix) { _nextMatrix = now + 0.07f; StepMatrix(); }
+        if (_gravePet.Alive())
         {
             // froehlich: kleine Huepfer, ab und zu umdrehen; gestreichelt schneller und hoeher, mit Quetschen beim Landen
             bool joy = now < _petJoyUntil;
             float speed = joy ? 11f : 5f, s = Mathf.Sin(now * speed);
             float hop = Mathf.Abs(s) * (joy ? 0.22f : 0.12f);
-            _gravePet.transform.localPosition = _gravePetBase + new Vector3(0f, hop, 0f);
+            _gravePet.SetLocalPos(_gravePetBase + new Vector3(0f, hop, 0f));
             float squash = joy ? 1f - 0.18f * (1f - Mathf.Abs(s)) : 1f;
-            _gravePet.transform.localScale = new Vector3(_gravePetScale.x * (2f - squash), _gravePetScale.y * squash, _gravePetScale.z);
+            _gravePet.SetScale(new Vector3(_gravePetScale.x * (2f - squash), _gravePetScale.y * squash, _gravePetScale.z));
             var sr = _gravePet.GetComponent<SpriteRenderer>();
-            if (sr != null) sr.flipX = Mathf.Repeat(now, 6f) > 3f;
+            if (sr.Alive()) sr.SetFlipX(Mathf.Repeat(now, 6f) > 3f);
             PetHearts(now);
             // lebend daneben: streicheln
             var spot = (Vector2)_gravePet.transform.parent.TransformPoint(_gravePetBase);
@@ -340,7 +342,7 @@ internal sealed partial class HollowmereWorld
 
     private void PetGravePet()
     {
-        if (_gravePet == null) return;
+        if (!_gravePet.Alive()) return;
         float now = Time.time;
         _petJoyUntil = now + PetJoy;
         for (int k = 0; k < 4; k++)
@@ -348,11 +350,11 @@ internal sealed partial class HollowmereWorld
             var go = new GameObject("GravePetHeart") { layer = _gravePet.layer };
             go.transform.SetParent(_gravePet.transform.parent, false);
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = HeartSprite();
+            sr.SetSprite(HeartSprite());
             var psr = _gravePet.GetComponent<SpriteRenderer>();
-            if (psr != null) { sr.sortingLayerID = psr.sortingLayerID; sr.sortingOrder = psr.sortingOrder + 1; }
+            if (psr.Alive()) { sr.sortingLayerID = psr.sortingLayerID; sr.sortingOrder = psr.sortingOrder + 1; }
             _petHearts.Add((go, now + k * 0.25f, UnityEngine.Random.Range(-0.25f, 0.25f)));
-            go.SetActive(false);
+            go.SetOn(false);
         }
         try { AtlasMaps.Sfx("chime", 0.5f); } catch { }
     }
@@ -362,20 +364,20 @@ internal sealed partial class HollowmereWorld
         for (int i = _petHearts.Count - 1; i >= 0; i--)
         {
             var (go, born, dx) = _petHearts[i];
-            if (go == null) { _petHearts.RemoveAt(i); continue; }
+            if (!go.Alive()) { _petHearts.RemoveAt(i); continue; }
             float t = (now - born) / 1.4f;
             if (t < 0f) continue;
             if (t >= 1f) { UnityEngine.Object.Destroy(go); _petHearts.RemoveAt(i); continue; }
-            if (!go.activeSelf) go.SetActive(true);
+            if (!go.IsOn()) go.SetOn(true);
             // ueber dem Tier aufsteigen, leicht pendeln, groesser werden und verblassen (Welt-Einheiten ueber den Elternmassstab)
             var par = go.transform.parent;
-            float ps = par != null ? Mathf.Max(0.001f, Mathf.Abs(par.lossyScale.x)) : 1f;
+            float ps = par.Alive() ? Mathf.Max(0.001f, Mathf.Abs(par.lossyScale.x)) : 1f;
             var world = _gravePet.transform.parent.TransformPoint(_gravePetBase) + new Vector3(dx + Mathf.Sin(t * 9f + dx * 10f) * 0.08f, 0.45f + t * 0.9f, -0.01f);
-            go.transform.position = world;
+            go.SetPos(world);
             float sc = (0.25f + 0.15f * t) / ps;
-            go.transform.localScale = new Vector3(sc, sc, 1f);
+            go.SetScale(new Vector3(sc, sc, 1f));
             var sr = go.GetComponent<SpriteRenderer>();
-            if (sr != null) sr.color = new Color(1f, 1f, 1f, 1f - t * t);
+            if (sr.Alive()) sr.SetTint(new Color(1f, 1f, 1f, 1f - t * t));
         }
     }
 

@@ -23,6 +23,8 @@ using Object = UnityEngine.Object;
 
 namespace UnknownsHalloween;
 
+using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 internal sealed partial class HollowmereWorld
 {
     public static CustomOption DixiHide, DixiTime, DixiCooldown;
@@ -57,7 +59,7 @@ internal sealed partial class HollowmereWorld
     private static float DixiWait { get { try { return DixiCooldown == null ? 30f : DixiCooldown.getFloat(); } catch { return 30f; } } }
 
     /// <summary>Drinnen im Dixi und damit vor jedem Kill geschuetzt.</summary>
-    internal static bool DixiProtects(PlayerControl p) => p != null && _current != null && DixiOn && Hiders.Contains(p.PlayerId);
+    internal static bool DixiProtects(PlayerControl p) => p.Alive() && _current != null && DixiOn && Hiders.Contains(p.PlayerId);
 
     private void DixiReset()
     {
@@ -91,19 +93,19 @@ internal sealed partial class HollowmereWorld
         // Verstecken der anderen: jeden Frame, das Spiel und andere Mods schalten Visible gern wieder ein. Das Haustier haengt
         // nicht an Visible (28.10. abends: man sah es neben dem Dixi), es wird eigens aus- und beim Verlassen wieder eingeschaltet.
         if (Hiders.Count > 0)
-            foreach (var p in PlayerControl.AllPlayerControls.ToArray())
+            foreach (var p in Engine.Everyone)
             {
-                if (p == null || !Hiders.Contains(p.PlayerId)) continue;
+                if (!p.Alive() || !Hiders.Contains(p.PlayerId)) continue;
                 if (p != PlayerControl.LocalPlayer && p.Visible) p.Visible = false;
                 SetPetShown(p, false);
             }
         if (_doorClosesAt > 0f && Time.time >= _doorClosesAt) { _doorClosesAt = 0f; SetDoor(false); }
         var lp = PlayerControl.LocalPlayer;
-        if (lp == null || lp.Data == null) return;
-        bool meeting = MeetingHud.Instance != null || ExileController.Instance != null;
+        if (!lp.Alive() || !lp.Info().Alive()) return;
+        bool meeting = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
         if (_inDixi)
         {
-            if (meeting || lp.Data.IsDead) { LeaveDixi(); return; }
+            if (meeting || lp.Info().IsDead) { LeaveDixi(); return; }
             float limit = DixiLimit, left = limit - (Time.time - _dixiEnteredAt);
             if (limit > 0f && left <= 0f) { LeaveDixi(); return; }
             if (lp.moveable) lp.moveable = false;
@@ -111,7 +113,7 @@ internal sealed partial class HollowmereWorld
             AtlasMaps.OfferUse(limit > 0f ? $"LEAVE {Mathf.CeilToInt(left)}" : "LEAVE", "task_villa_btn_secret.png", LeaveDixi, always: true);
             return;
         }
-        if (!_dixiKnown || !DixiOn || meeting || lp.Data.IsDead) return;
+        if (!_dixiKnown || !DixiOn || meeting || lp.Info().IsDead) return;
         if (!AtlasMaps.CanReach(_dixiSpot, DixiReach)) return;
         if (Time.time < _dixiReadyAt)
             AtlasMaps.OfferUse($"WAIT {Mathf.CeilToInt(_dixiReadyAt - Time.time)}", "task_villa_btn_secret.png", () => { }, enabled: false);
@@ -142,7 +144,7 @@ internal sealed partial class HollowmereWorld
         if (!_inDixi) return;
         _inDixi = false;
         _dixiReadyAt = Time.time + DixiWait;
-        if (lp != null)
+        if (lp.Alive())
         {
             lp.moveable = true;
             Hiders.Remove(lp.PlayerId);
@@ -167,18 +169,18 @@ internal sealed partial class HollowmereWorld
     {
         try
         {
-            if (_dixiRenderer == null || _dixiClosed == null) return false;
-            if (open && _dixiOpen == null)
+            if (!_dixiRenderer.Alive() || !_dixiClosed.Alive()) return false;
+            if (open && !_dixiOpen.Alive())
             {
                 var tex = HwArt.LoadTexture("villa_extra", "dixi_open.png");
-                if (tex == null) return false;
+                if (!tex.Alive()) return false;
                 // gleiche Weltgroesse wie das geschlossene Kartenbild, Anker unten mittig wie dort
-                var b = _dixiClosed.bounds.size;
+                Vector3 b = _dixiClosed.bounds.size;
                 var pivot = new Vector2(_dixiClosed.pivot.x / _dixiClosed.rect.width, _dixiClosed.pivot.y / _dixiClosed.rect.height);
                 _dixiOpen = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), pivot, tex.height / Mathf.Max(0.01f, b.y));
                 _dixiOpen.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
             }
-            _dixiRenderer.sprite = open ? _dixiOpen : _dixiClosed;
+            _dixiRenderer.SetSprite(open ? _dixiOpen : _dixiClosed);
             return true;
         }
         catch { return false; }
@@ -194,32 +196,32 @@ internal sealed partial class HollowmereWorld
 
     private static void StopBody(PlayerControl p)
     {
-        try { if (p.MyPhysics != null && p.MyPhysics.body != null) p.MyPhysics.body.velocity = Vector2.zero; } catch { }
+        try { if (p.MyPhysics.Alive() && p.MyPhysics.body.Alive()) p.MyPhysics.body.velocity = Vector2.zero; } catch { }
     }
 
     private static void SetPetShown(PlayerControl p, bool on)
     {
         try
         {
-            var pet = p.cosmetics != null ? p.cosmetics.currentPet : null;
-            if (pet == null) return;
+            var pet = p.cosmetics.Alive() ? p.cosmetics.currentPet : null;
+            if (!pet.Alive()) return;
             foreach (var r in pet.GetComponentsInChildren<Renderer>(true))
-                if (r != null && r.enabled != on) r.enabled = on;
+                if (r.Alive() && r.IsEnabled() != on) r.SetEnabled(on);
         }
         catch { }
     }
 
     private void ShowPeephole(bool on)
     {
-        if (!on) { if (_peephole != null) Object.Destroy(_peephole); _peephole = null; return; }
-        var hud = HudManager.InstanceExists ? HudManager.Instance : null;
-        if (hud == null) return;
+        if (!on) { if (_peephole.Alive()) Object.Destroy(_peephole); _peephole = null; return; }
+        var hud = Engine.Hud;
+        if (!hud.Alive()) return;
         _peephole = new GameObject("DixiPeephole") { layer = 5 };
         _peephole.transform.SetParent(hud.transform, false);
-        _peephole.transform.localPosition = new Vector3(0f, 0f, 5f);
-        _peephole.transform.localScale = new Vector3(5f, 5f, 1f);
+        _peephole.SetLocalPos(new Vector3(0f, 0f, 5f));
+        _peephole.SetScale(new Vector3(5f, 5f, 1f));
         var sr = _peephole.AddComponent<SpriteRenderer>();
-        sr.sprite = _peepSprite ??= PaintPeephole();
+        sr.SetSprite(_peepSprite ??= PaintPeephole());
         sr.sortingOrder = -5;                                              // hinter den Knoepfen
     }
 

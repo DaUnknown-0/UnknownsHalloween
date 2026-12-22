@@ -28,6 +28,8 @@ using System.Security.Cryptography;
 using System.Threading;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
 
     internal static class KillFramePrefetch {
 
@@ -50,7 +52,9 @@ namespace UnknownsHalloween {
         }
 
         // big decode buffers, reused across pictures and scenes (no large-object garbage)
-        private static readonly ArrayPool<byte> Pool = ArrayPool<byte>.Create(16 * 1024 * 1024, 32);
+        private static volatile ArrayPool<byte> Pool = NewPool();
+        private static ArrayPool<byte> NewPool() => ArrayPool<byte>.Create(16 * 1024 * 1024, 32);
+        private static bool pooled;
         private const int Ahead = 10;                 // frames the worker may decode in front of the playback
         private static volatile int watermark;        // highest frame the playback has asked for
 
@@ -72,6 +76,7 @@ namespace UnknownsHalloween {
             lock (Gate) {
                 gen = ++generation;
                 ReturnAll();
+                pooled = true;
                 ready = new Dictionary<(int, int), Picture>();
                 byHash = new Dictionary<string, Picture>();
                 watermark = 0;
@@ -87,6 +92,15 @@ namespace UnknownsHalloween {
                 ready = new Dictionary<(int, int), Picture>();
                 byHash = new Dictionary<string, Picture>();
             }
+        }
+
+        /// <summary>The round is over: the pool kept every buffer of its busiest scene (up to 32 of each size) for the
+        /// whole session. The next scene starts a fresh one.</summary>
+        internal static void DropBuffers() {
+            Stop();
+            if (!pooled) return;
+            pooled = false;
+            Pool = NewPool();
         }
 
         // under Gate: buffers of pictures that never reached the GPU

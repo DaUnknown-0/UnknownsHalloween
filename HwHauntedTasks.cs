@@ -19,6 +19,8 @@ using UnityEngine;
 using TheOtherRoles;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwHauntedTasks {
         private const string LogPrefix = "[Halloween/HauntedTasks]";
         private static void Log(string s) => HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} {s}");
@@ -52,13 +54,13 @@ namespace UnknownsHalloween {
         private static void Tick() {
             try {
                 var mg = Minigame.Instance;
-                if (mg == null) { seen = IntPtr.Zero; plan = Plan.None; return; }
+                if (!mg.Alive()) { seen = IntPtr.Zero; plan = Plan.None; return; }
                 if (mg.Pointer != seen) {
                     seen = mg.Pointer;
                     plan = Plan.None;
                     wireIndex = -1;
                     if (!Haunts(mg) || rnd.NextDouble() >= Probability()) return;
-                    if (mg.TryCast<WireMinigame>() != null) plan = Plan.Wire;
+                    if (mg.TryCast<WireMinigame>().Alive()) plan = Plan.Wire;
                     else { plan = Plan.Slam; slamAt = Time.time + 1.5f + (float)rnd.NextDouble() * 2.5f; }
                     Log($"{mg.GetType().Name} is haunted ({plan}).");
                     return;
@@ -79,13 +81,13 @@ namespace UnknownsHalloween {
             var lp = PlayerControl.LocalPlayer;
             if (!TrickOrTreat.IsAlive(lp)) return false;                 // ghosts do their tasks in peace
             var task = mg.MyNormTask;
-            if (task == null || task.IsComplete) return false;
+            if (!task.Alive() || task.IsComplete) return false;
             try { if (PlayerTask.TaskIsEmergency(task)) return false; } catch { return false; }
             return true;
         }
 
         private static void TickWire(WireMinigame wm) {
-            if (wm == null) { plan = Plan.None; return; }
+            if (!wm.Alive()) { plan = Plan.None; return; }
             int n = wm.ActualWires.Length, right = 0, first = -1;
             for (int i = 0; i < n; i++)
                 if (wm.ActualWires[i] == wm.ExpectedWires[i]) { right++; if (first < 0) first = i; }
@@ -115,7 +117,7 @@ namespace UnknownsHalloween {
 
         private static AudioClip giggle;
         private static AudioClip Giggle() {
-            if (giggle != null) return giggle;
+            if (giggle.Alive()) return giggle;
             double ph = 0;
             giggle = TreatFx.MakeClip("hw_haunted_giggle", 0.9f, (t, len) => {
                 // a breathy ghost giggle: four falling "hee" pulses with vibrato

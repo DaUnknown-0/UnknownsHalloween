@@ -27,6 +27,8 @@ using UnityEngine;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class Cobweb {
         internal const string LogPrefix = "[Halloween/Cobweb]";
         internal const byte SubPlace = 8, SubCaught = 9;
@@ -46,7 +48,7 @@ namespace UnknownsHalloween {
                 Cooldown = CustomOption.Create(2173, t, "Cobweb Cooldown", CooldownLabels, On);
                 Hold = CustomOption.Create(2174, t, "Cobweb Holds For", HoldLabels, On);
                 PerImpostor = CustomOption.Create(2175, t, "Cobwebs Per Impostor", PerLabels, On);
-                try { Cooldown.selection = 1; Hold.selection = 1; PerImpostor.selection = 1; } catch { }
+                HwMechanics.DefaultTo(Cooldown, 1); HwMechanics.DefaultTo(Hold, 1); HwMechanics.DefaultTo(PerImpostor, 1);
             } catch (Exception e) { HalloweenPlugin.Logger?.LogError($"{LogPrefix} options failed: {e}"); }
         }
 
@@ -57,9 +59,9 @@ namespace UnknownsHalloween {
         internal static int MaxWebs() => Mathf.Clamp((PerImpostor?.getSelection() ?? 1) + 1, 1, 3);
 
         internal static bool IsImpostor(PlayerControl p) {
-            if (p == null || p.Data == null) return false;
+            if (!p.Alive() || !p.Info().Alive()) return false;
             if (DiagImpostor && p.AmOwner) return true;
-            try { return p.Data.Role != null && p.Data.Role.IsImpostor; } catch { return false; }
+            try { return p.Info().Role.Alive() && p.Info().Role.IsImpostor; } catch { return false; }
         }
 
         // ---- webs ----
@@ -83,7 +85,11 @@ namespace UnknownsHalloween {
 
         internal static bool LocalStuck() {
             var lp = PlayerControl.LocalPlayer;
-            return lp != null && stuck.Any(s => s.Player == lp.PlayerId && Time.time < s.Until);
+            if (stuck.Count == 0 || !lp.Alive()) return false;
+            byte me = lp.PlayerId;
+            float now = Time.time;
+            foreach (var s in stuck) if (s.Player == me && now < s.Until) return true;
+            return false;
         }
         internal static bool IsStuck(byte id) => stuck.Any(s => s.Player == id && Time.time < s.Until);
 
@@ -211,9 +217,9 @@ namespace UnknownsHalloween {
 
         private static void CheckLocalCatch() {
             var lp = PlayerControl.LocalPlayer;
-            if (lp == null || lp.Data == null || lp.Data.IsDead || lp.inVent || IsImpostor(lp) || LocalStuck()) return;
+            if (!lp.Alive() || !lp.Info().Alive() || lp.Info().IsDead || lp.inVent || IsImpostor(lp) || LocalStuck()) return;
             if (HwMechanics.InMeeting()) return;
-            var feet = lp.GetTruePosition();
+            var feet = lp.TruePos();
             foreach (var w in webs) {
                 if (Time.time - w.At < 0.6f) continue;          // still being spun
                 if ((feet - w.Pos).sqrMagnitude > Radius * Radius) continue;
@@ -242,27 +248,27 @@ namespace UnknownsHalloween {
             if (webs.Count == 0 && stuck.Count == 0) return;
             if (HwMechanics.InMeeting()) { Reset(); return; }
             foreach (var w in webs) {
-                if (w.Go == null) continue;
+                if (!w.Go.Alive()) continue;
                 float k = Mathf.Clamp01((Time.time - w.At) / 0.6f);           // spinning: grows in
-                w.Go.transform.localScale = Vector3.one * Size * Mathf.SmoothStep(0.1f, 1f, k);
-                w.Sr.color = new Color(1f, 1f, 1f, 0.75f * k);
+                w.Go.SetScale(Vector3.one * Size * Mathf.SmoothStep(0.1f, 1f, k));
+                w.Sr.SetTint(new Color(1f, 1f, 1f, 0.75f * k));
             }
             try { CheckLocalCatch(); } catch { }
             for (int i = stuck.Count - 1; i >= 0; i--) {
                 var s = stuck[i];
                 var p = Helpers.playerById(s.Player);
-                if (p == null || Time.time >= s.Until || s.Go == null) {
-                    try { if (s.Go != null) UnityEngine.Object.Destroy(s.Go); } catch { }
+                if (!p.Alive() || Time.time >= s.Until || !s.Go.Alive()) {
+                    try { if (s.Go.Alive()) UnityEngine.Object.Destroy(s.Go); } catch { }
                     stuck.RemoveAt(i);
                     continue;
                 }
                 // the web clings to the body and frays in the last second
-                var at = p.GetTruePosition() + new Vector2(0f, 0.35f);
-                s.Go.transform.position = new Vector3(at.x, at.y, p.transform.position.z - 0.005f);
+                var at = p.TruePos() + new Vector2(0f, 0.35f);
+                s.Go.SetPos(new Vector3(at.x, at.y, p.Pos().z - 0.005f));
                 float left = s.Until - Time.time;
-                s.Go.transform.localScale = Vector3.one * 0.85f * (1f + 0.04f * Mathf.Sin(Time.time * 9f));
-                s.Sr.color = new Color(1f, 1f, 1f, 0.85f * Mathf.Clamp01(left / 0.8f));
-                s.Go.SetActive(p.Visible && !p.inVent);
+                s.Go.SetScale(Vector3.one * 0.85f * (1f + 0.04f * Mathf.Sin(Time.time * 9f)));
+                s.Sr.SetTint(new Color(1f, 1f, 1f, 0.85f * Mathf.Clamp01(left / 0.8f)));
+                s.Go.SetOn(p.Visible && !p.inVent);
             }
         }
 
@@ -328,7 +334,8 @@ namespace UnknownsHalloween {
         static class SpeedPatch {
             public static void Postfix(PlayerPhysics __instance) {
                 try {
-                    if (__instance == null || !__instance.AmOwner || __instance.body == null) return;
+                    if (stuck.Count == 0 && !CobwebDiagWalk.Active) return;                    // the usual case first
+                    if (!__instance.Alive() || !__instance.Mine() || !__instance.body.Alive()) return;
                     if (CobwebDiagWalk.Active) __instance.body.velocity = CobwebDiagWalk.Dir * __instance.TrueSpeed;
                     if (stuck.Count == 0 || !LocalStuck()) return;
                     __instance.body.velocity *= SlowFactor;

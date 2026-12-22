@@ -74,7 +74,7 @@ internal static class TextureVersions
         TextureVersionsMenu.Tick();
         if (Diag.Contains("maptour")) TourTick();
         else if (Diag.Contains("mapart")) DiagTick();
-        if (Busy || Time.frameCount % 30 != 0) return;
+        if (Busy || Chosen.Count == 0 || Time.frameCount % 30 != 0) return;
         foreach (var (map, id) in Chosen.ToList())
         {
             // frisch geladene Texturen (neue Runde) zeigen die installierte Fassung und stehen nicht in Applied

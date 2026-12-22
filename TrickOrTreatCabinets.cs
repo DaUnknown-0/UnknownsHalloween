@@ -34,6 +34,8 @@ using TheOtherRoles;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class TreatCabinets {
         private const string LogPrefix = TrickOrTreat.LogPrefix;
         internal const byte None = 255;
@@ -77,16 +79,16 @@ namespace UnknownsHalloween {
 
         // Atlas' own Use button (lookout, gondola, secret passages, candles ...): AtlasUse._owned through reflection,
         // no Atlas types here. While a station holds the button, candies and cabinets leave it alone.
-        private static System.Reflection.FieldInfo atlasOwned;
+        private static HarmonyLib.AccessTools.FieldRef<bool> atlasOwned;
         private static bool atlasOwnedTried;
         internal static bool AtlasOwnsUse() {
             try {
                 if (!atlasOwnedTried) {
                     atlasOwnedTried = true;
                     var t = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("UnknownsAtlas.AtlasUse", false)).FirstOrDefault(x => x != null);
-                    atlasOwned = t?.GetField("_owned", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                    atlasOwned = Peek.Static<bool>(t?.GetField("_owned", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic));
                 }
-                return atlasOwned != null && MapKey() != null && (bool)atlasOwned.GetValue(null);
+                return atlasOwned != null && atlasOwned() && MapKey() != null;
             } catch { return false; }
         }
 
@@ -140,7 +142,7 @@ namespace UnknownsHalloween {
             try { foreach (var c in UnityEngine.Object.FindObjectsOfType<ZiplineConsole>()) if (c != null) far.Add(c.transform.position); } catch { }
             far.AddRange(UsableProps());
             // Atlas' stations with a Use button of their own (ferry landings, Ferris wheel, lookout, ...), see AtlasUse.NoteSpot
-            try { if (AppDomain.CurrentDomain.GetData("UnknownsAtlas.UseSpots") is Vector2[] spots) far.AddRange(spots); } catch { }
+            try { if (AppDomain.CurrentDomain.GetData("UnknownsAtlas.UseSpots") is UnityEngine.Vector2[] spots) foreach (var s in spots) far.Add(s); } catch { }
             try {
                 // the secret passages' entries and exits of Hollowmere Manor (they are spots, not always props)
                 if (MapKey() == HollowmereMap.Key)
@@ -440,8 +442,8 @@ namespace UnknownsHalloween {
 
         /// <summary>The closed cabinet the local player could search right now (or the one being searched).</summary>
         internal static Cabinet Target(PlayerControl lp) {
-            if (cabinets.Count == 0 || lp == null) return null;
-            var me = lp.GetTruePosition();
+            if (cabinets.Count == 0 || !lp.Alive()) return null;
+            var me = lp.TruePos();
             float range = SearchRange();
             if (searching != null && !searching.Open && Vector2.Distance(me, searching.Pos) <= range) return searching;
             Cabinet best = null;
@@ -457,20 +459,20 @@ namespace UnknownsHalloween {
         private static bool OverButton(ActionButton ub) {
             try {
                 var cam = TreatFx.UiCam();
-                if (cam == null || ub == null) return false;
+                if (!cam.Alive() || !ub.Alive()) return false;
                 var wp = (Vector2)cam.ScreenToWorldPoint(Input.mousePosition);
-                foreach (var col in ub.GetComponentsInChildren<Collider2D>()) if (col != null && col.OverlapPoint(wp)) return true;
+                foreach (var col in ub.GetComponentsInChildren<Collider2D>()) if (col.Alive() && col.OverlapPoint(wp)) return true;
             } catch { }
             return false;
         }
 
         private static void Start(Cabinet c, Source s) {
             var lp = PlayerControl.LocalPlayer;
-            if (c == null || c.Open || c.Pending || lp == null) return;
+            if (c == null || c.Open || c.Pending || !lp.Alive()) return;
             searching = c;
             source = s;
             searchStart = Time.time;
-            searchFrom = lp.GetTruePosition();
+            searchFrom = lp.TruePos();
             LastCancel = "";
             HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} searching cabinet {c.Index} ({s}).");
         }
@@ -500,7 +502,7 @@ namespace UnknownsHalloween {
                 if (!TrickOrTreat.IsAlive(lp)) why = "death";
                 else if (TrickOrTreat.InMeeting()) why = "meeting";
                 else if (searching.Open) why = "opened by someone else";
-                else if (Vector2.Distance(lp.GetTruePosition(), searchFrom) > 0.1f) why = "moved";
+                else if (Vector2.Distance(lp.TruePos(), searchFrom) > 0.1f) why = "moved";
                 else if (target != searching) why = "out of reach" + VanillaTarget(ub);
                 else if (!held) why = "released";
                 if (why != null) CancelSearch(why);
@@ -510,19 +512,19 @@ namespace UnknownsHalloween {
                     RequestSearch(c);
                 }
             }
-            if (searching == null && target != null && ub != null) {
+            if (searching == null && target != null && ub.Alive()) {
                 if (Input.GetKeyDown(KeyCode.E) && TreatUse.KeyboardFree()) Start(target, Source.Key);
                 else if (Input.GetMouseButtonDown(0) && OverButton(ub)) { mouseDownAt = now; Start(target, Source.Mouse); }
             }
             foreach (var c in cabinets) {
-                if (c.GlowSr == null) continue;
+                if (!c.GlowSr.Alive()) continue;
                 // the glow lies over the cabinet while it is being searched (growing with the progress) and fades
                 // over the open cabinet afterwards
                 float a = 0f;
                 if (c == searching) a = (0.35f + 0.65f * Progress) * (0.85f + 0.15f * Mathf.Sin(now * 9f));
                 else if (now < c.GlowUntil) a = Mathf.Clamp01((c.GlowUntil - now) / 1.2f);
-                c.GlowSr.enabled = a > 0.01f;
-                if (a > 0.01f) c.GlowSr.color = new Color(1f, 1f, 1f, a);
+                c.GlowSr.SetEnabled(a > 0.01f);
+                if (a > 0.01f) c.GlowSr.SetTint(new Color(1f, 1f, 1f, a));
             }
             TickBar();
         }
@@ -540,34 +542,34 @@ namespace UnknownsHalloween {
         private static string VanillaTarget(ActionButton _) {
             try {
                 var ub = HudManager.InstanceExists ? HudManager.Instance.UseButton : null;
-                if (ub == null || ub.currentTarget == null) return "";
+                if (!ub.Alive() || ub.currentTarget == null) return "";
                 var mb = ub.currentTarget.TryCast<MonoBehaviour>();
-                return " (Use button busy: " + (mb != null ? mb.name + " " + mb.GetIl2CppType().Name : "?") + ")";
+                return " (Use button busy: " + (mb.Alive() ? mb.name + " " + mb.GetIl2CppType().Name : "?") + ")";
             } catch { return ""; }
         }
 
         // ---- progress bar over the cabinet (UI layer, above the light system's shadow) ----
         private static SpriteRenderer barBack, barFill;
         private static void ShowBar(bool on) {
-            if (barBack != null) barBack.enabled = on;
-            if (barFill != null) barFill.enabled = on;
+            if (barBack.Alive()) barBack.SetEnabled(on);
+            if (barFill.Alive()) barFill.SetEnabled(on);
         }
 
         private static void TickBar() {
             if (searching == null) { ShowBar(false); return; }
-            if (barBack == null) {
+            if (!barBack.Alive()) {
                 barBack = TreatFx.UiSr("TreatSearchBarBack", TreatFx.Pixel(), 310);
                 barFill = TreatFx.UiSr("TreatSearchBarFill", TreatFx.Pixel(), 311);
-                barBack.color = new Color(0.06f, 0.04f, 0.08f, 0.85f);
-                barFill.color = TrickOrTreat.Orange;
+                barBack.SetTint(new Color(0.06f, 0.04f, 0.08f, 0.85f));
+                barFill.SetTint(TrickOrTreat.Orange);
             }
             if (!TreatFx.ToUi(new Vector3(searching.Pos.x, searching.Pos.y + Height + 0.18f, 0f), out var ui)) { ShowBar(false); return; }
             float u = TreatFx.UiPerWorld();
             float w = 0.78f * u, h = 0.11f * u, p = Progress;
-            barBack.transform.position = new Vector3(ui.x, ui.y, -55f);
-            barBack.transform.localScale = new Vector3(w + 0.04f * u, h + 0.04f * u, 1f);
-            barFill.transform.position = new Vector3(ui.x - w * 0.5f + w * p * 0.5f, ui.y, -56f);
-            barFill.transform.localScale = new Vector3(Mathf.Max(0.0001f, w * p), h, 1f);
+            barBack.SetPos(new Vector3(ui.x, ui.y, -55f));
+            barBack.SetScale(new Vector3(w + 0.04f * u, h + 0.04f * u, 1f));
+            barFill.SetPos(new Vector3(ui.x - w * 0.5f + w * p * 0.5f, ui.y, -56f));
+            barFill.SetScale(new Vector3(Mathf.Max(0.0001f, w * p), h, 1f));
             ShowBar(true);
         }
 
@@ -666,11 +668,11 @@ namespace UnknownsHalloween {
         private static bool searchIconProvisional;
         internal static bool SearchIconFromFile;
         internal static Sprite SearchIcon() {
-            if (searchIcon != null && !(searchIconProvisional && !TreatFx.TreatPending("cabinet_search_icon.png"))) return searchIcon;
+            if (searchIcon.Alive() && !(searchIconProvisional && !TreatFx.TreatPending("cabinet_search_icon.png"))) return searchIcon;
             var tex = TreatFx.LoadTreatTexture("cabinet_search_icon.png");
-            SearchIconFromFile = tex != null;
-            searchIconProvisional = tex == null && TreatFx.TreatPending("cabinet_search_icon.png");
-            if (tex == null) tex = DrawnSearchIcon().ToTexture("treat_cabinet_search_icon");
+            SearchIconFromFile = tex.Alive();
+            searchIconProvisional = !tex.Alive() && TreatFx.TreatPending("cabinet_search_icon.png");
+            if (!tex.Alive()) tex = DrawnSearchIcon().ToTexture("treat_cabinet_search_icon");
             searchIcon = UnityEngine.Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width / (TreatUse.IconWidth * 1.0f));
             searchIcon.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
             return searchIcon;

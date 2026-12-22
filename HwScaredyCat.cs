@@ -35,6 +35,8 @@ using UnknownsCollection;
 using Types = TheOtherRoles.CustomOption.CustomOptionType;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HwScaredyCat {
         // Startled yellow: reads as "alarm" and is no team colour.
         public static readonly Color Color = new Color(1.0f, 0.82f, 0.25f);
@@ -52,7 +54,7 @@ namespace UnknownsHalloween {
                 SpawnRate = CustomOption.Create(2060, Types.Modifier, "Scaredy-Cat", CustomOptionHolder.rates, null, true);
                 MarkTime = CustomOption.Create(2061, Types.Modifier, "Scaredy-Cat Mark Shows For", MarkLabels, SpawnRate);
                 Cooldown = CustomOption.Create(2062, Types.Modifier, "Scaredy-Cat Scream Cooldown", CooldownLabels, SpawnRate);
-                try { MarkTime.selection = 2; Cooldown.selection = 2; } catch { }      // 4 s, 10 s
+                HwMechanics.DefaultTo(MarkTime, 2); HwMechanics.DefaultTo(Cooldown, 2);      // 4 s, 10 s
             } catch (Exception e) { HalloweenPlugin.Logger?.LogError($"[Scaredy] options failed: {e}"); }
         }
 
@@ -75,7 +77,7 @@ namespace UnknownsHalloween {
         internal static RoleInfo Info() => info ??= new RoleInfo(
             "Scaredy-Cat", Color, "You scream when you see a body", "Screams at every body", RoleIdSentinel, false, true);
 
-        internal static bool IsCarrier(PlayerControl p) => active && carrier != null && p != null && p.PlayerId == carrier.PlayerId;
+        internal static bool IsCarrier(PlayerControl p) => active && carrier.Alive() && p.Alive() && p.PlayerId == carrier.PlayerId;
         internal static bool IsLocalCarrier() => IsCarrier(PlayerControl.LocalPlayer);
 
         // ---- RPC ----
@@ -159,11 +161,11 @@ namespace UnknownsHalloween {
             if (!HwMechanics.IsAlive(lp) || Time.time < nextLook) return;
             nextLook = Time.time + 0.2f;
             float radius = 3f;
-            try { radius = ShipStatus.Instance.CalculateLightRadius(lp.Data); } catch { }
-            var me = lp.GetTruePosition();
+            try { radius = ShipStatus.Instance.CalculateLightRadius(lp.Info()); } catch { }
+            var me = lp.TruePos();
             foreach (var db in UnityEngine.Object.FindObjectsOfType<DeadBody>()) {
-                if (db == null || seenLocal.Contains(db.ParentId) || !Visible(db)) continue;
-                var bp = db.TruePosition;
+                if (!db.Alive() || seenLocal.Contains(db.ParentId) || !Visible(db)) continue;
+                Vector2 bp = db.TruePosition;
                 if ((bp - me).magnitude > radius) continue;
                 if (PhysicsHelpers.AnythingBetween(me, bp, Constants.ShadowMask, false)) continue;
                 seenLocal.Add(db.ParentId);
@@ -176,9 +178,9 @@ namespace UnknownsHalloween {
         // a body hidden by a role (Shade, Faker clean-up ...) has its renderers switched off
         private static bool Visible(DeadBody db) {
             try {
-                if (!db.gameObject.activeInHierarchy) return false;
+                if (!db.IsInScene()) return false;
                 if (db.bodyRenderers == null || db.bodyRenderers.Length == 0) return true;
-                foreach (var r in db.bodyRenderers) if (r != null && r.enabled && r.color.a > 0.2f) return true;
+                foreach (var r in db.bodyRenderers) if (r.Alive() && r.IsEnabled() && r.Tint().a > 0.2f) return true;
                 return false;
             } catch { return true; }
         }
@@ -232,24 +234,24 @@ namespace UnknownsHalloween {
             HwMechanics.Log($"scream: carrier {who}, body {bodyId}, room {room} -> \"{text}\"");
         }
 
-        private static void Destroy(Mark m) { try { if (m.Sr != null) UnityEngine.Object.Destroy(m.Sr.gameObject); } catch { } }
+        private static void Destroy(Mark m) { try { if (m.Sr.Alive()) UnityEngine.Object.Destroy(m.Sr.gameObject); } catch { } }
 
         private static void TickMarks() {
             if (marks.Count == 0) return;
             for (int i = marks.Count - 1; i >= 0; i--) {
                 var m = marks[i];
-                if (m.P == null || m.Sr == null || Time.time >= m.Until || HwMechanics.InMeeting()) { Destroy(m); marks.RemoveAt(i); continue; }
+                if (!m.P.Alive() || !m.Sr.Alive() || Time.time >= m.Until || HwMechanics.InMeeting()) { Destroy(m); marks.RemoveAt(i); continue; }
                 float t = Time.time - m.Start, left = m.Until - Time.time;
                 // pop with an overshoot, then a nervous wobble
                 float pop = t < 0.25f ? Mathf.Lerp(0.2f, 1.25f, t / 0.25f) : t < 0.4f ? Mathf.Lerp(1.25f, 1f, (t - 0.25f) / 0.15f) : 1f;
                 float wob = Mathf.Sin(t * 22f) * 6f * Mathf.Clamp01(1.2f - t * 0.4f);
-                var pos = m.P.transform.position;
-                m.Sr.transform.position = new Vector3(pos.x, pos.y + 0.95f + 0.04f * Mathf.Sin(t * 9f), pos.z - 0.02f);
-                m.Sr.transform.localScale = Vector3.one * pop;
-                m.Sr.transform.localRotation = Quaternion.Euler(0f, 0f, wob);
-                m.Sr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(left / 0.4f));
+                var pos = m.P.Pos();
+                m.Sr.SetPos(new Vector3(pos.x, pos.y + 0.95f + 0.04f * Mathf.Sin(t * 9f), pos.z - 0.02f));
+                m.Sr.SetScale(Vector3.one * pop);
+                m.Sr.SetLocalRot(Quaternion.Euler(0f, 0f, wob));
+                m.Sr.SetTint(new Color(1f, 1f, 1f, Mathf.Clamp01(left / 0.4f)));
                 // invisible in a vent, like the player
-                try { m.Sr.enabled = !m.P.inVent; } catch { }
+                try { m.Sr.SetEnabled(!m.P.inVent); } catch { }
             }
         }
 
@@ -262,7 +264,7 @@ namespace UnknownsHalloween {
 
         private static void ShowBanner(string text) {
             try {
-                var hud = HudManager.InstanceExists ? HudManager.Instance : null;
+                var hud = Engine.Hud;
                 if (hud == null) return;
                 if (bannerRoot == null) {
                     bannerRoot = new GameObject("ScaredyBanner") { layer = 5 };
@@ -289,22 +291,22 @@ namespace UnknownsHalloween {
         }
 
         private static void TickBanner() {
-            if (bannerRoot == null || !bannerRoot.activeSelf) return;
+            if (!bannerRoot.Alive() || !bannerRoot.IsOn()) return;
             float t = Time.time - bannerAt;
-            var hud = HudManager.InstanceExists ? HudManager.Instance : null;
-            var cam = hud != null ? hud.UICamera : null;
-            if (t > BannerLife || cam == null || MeetingHud.Instance != null) { bannerRoot.SetActive(false); return; }
+            var hud = Engine.Hud;
+            var cam = hud.Alive() ? hud.UICamera : null;
+            if (t > BannerLife || !cam.Alive() || MeetingHud.Instance.Alive()) { bannerRoot.SetOn(false); return; }
             float a = Mathf.Clamp01(t / 0.15f) * (1f - Mathf.Clamp01((t - (BannerLife - 0.6f)) / 0.6f));
-            float w = bannerText != null ? Mathf.Min(bannerText.preferredWidth * 0.6f, 7f) : 3f;
-            var at = cam.ViewportToWorldPoint(new Vector3(0.5f, 0.72f, 10f));
+            float w = bannerText.Alive() ? Mathf.Min(bannerText.preferredWidth * 0.6f, 7f) : 3f;
+            Vector3 at = cam.ViewportToWorldPoint(new Vector3(0.5f, 0.72f, 10f));
             float shake = t < 0.5f ? Mathf.Sin(t * 60f) * 0.04f * (1f - t / 0.5f) : 0f;
             float x0 = at.x - (w + 0.75f) * 0.5f + shake;
-            bannerIcon.transform.position = new Vector3(x0 + 0.3f, at.y, -62f);
-            bannerIcon.transform.localScale = Vector3.one * 0.6f;
-            bannerIcon.color = new Color(1f, 1f, 1f, a);
-            if (bannerText != null) {
-                bannerText.transform.position = new Vector3(x0 + 0.75f, at.y, -62f);
-                bannerText.transform.localScale = Vector3.one * 0.6f;
+            bannerIcon.SetPos(new Vector3(x0 + 0.3f, at.y, -62f));
+            bannerIcon.SetScale(Vector3.one * 0.6f);
+            bannerIcon.SetTint(new Color(1f, 1f, 1f, a));
+            if (bannerText.Alive()) {
+                bannerText.transform.SetPos(new Vector3(x0 + 0.75f, at.y, -62f));
+                bannerText.transform.SetScale(Vector3.one * 0.6f);
                 bannerText.alpha = a;
             }
         }

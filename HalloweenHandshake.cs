@@ -31,6 +31,8 @@ using TheOtherRoles;
 using UnknownsCollection;
 
 namespace UnknownsHalloween {
+    using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / UnityFast.cs win over UnityEngine
+
     internal static class HalloweenHandshake {
         private const string LogPrefix = "[Halloween/Handshake]";
         internal const byte RpcId = 244;
@@ -43,7 +45,7 @@ namespace UnknownsHalloween {
         // Always four parts like a received hello: Version.Parse("1.0.2") has Revision -1 and never equals 1.0.2.0.
         private static readonly Version Local = new(HalloweenPlugin.Version.Major, HalloweenPlugin.Version.Minor,
             Math.Max(0, HalloweenPlugin.Version.Build), Math.Max(0, HalloweenPlugin.Version.Revision));
-        private static bool FreePlay() { try { return AmongUsClient.Instance != null && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
+        private static bool FreePlay() { try { return AmongUsClient.Instance.Alive() && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay; } catch { return false; } }
 
         private static bool booted;
         internal static void Boot() {
@@ -109,16 +111,16 @@ namespace UnknownsHalloween {
         // ---------------------------------------------------------------- queries
         private static IEnumerable<InnerNet.ClientData> Others() {
             var ac = AmongUsClient.Instance;
-            if (ac == null || ac.allClients == null) yield break;
+            if (!ac.Alive() || ac.allClients == null) yield break;
             for (int i = 0; i < ac.allClients.Count; i++) {
                 var c = ac.allClients[i];
-                if (c == null || c.Character == null || c.Id == ac.ClientId || c.Character == PlayerControl.LocalPlayer) continue;
+                if (c == null || !c.Character.Alive() || c.Id == ac.ClientId || c.Character == PlayerControl.LocalPlayer) continue;
                 yield return c;
             }
         }
 
         private static string Name(InnerNet.ClientData c) {
-            try { return c.Character.Data?.PlayerName ?? c.PlayerName ?? $"#{c.Id}"; } catch { return $"#{c.Id}"; }
+            try { return c.Character.Info()?.PlayerName ?? c.PlayerName ?? $"#{c.Id}"; } catch { return $"#{c.Id}"; }
         }
 
         /// <summary>Every other player runs the same Halloween version. True in freeplay and outside a game.</summary>
@@ -135,7 +137,7 @@ namespace UnknownsHalloween {
         private static List<string> Missing(bool packs) {
             var list = new List<string>();
             try {
-                if (AmongUsClient.Instance == null || FreePlay()) return list;
+                if (!AmongUsClient.Instance.Alive() || FreePlay()) return list;
                 foreach (var c in Others()) {
                     if (!peers.TryGetValue(c.Id, out var p)) list.Add(Name(c));
                     else if (p.Version != Local) list.Add($"{Name(c)} (v{p.Version})");
@@ -204,22 +206,22 @@ namespace UnknownsHalloween {
             [HarmonyPriority(Priority.Low - 1)]           // after UC's own warning in the same text
             public static void Postfix(GameStartManager __instance) {
                 try {
-                    if (PlayerControl.LocalPlayer != null && (!sent || lastPacks != HalloweenCostumes.HatsRegistered)) {
+                    if (PlayerControl.LocalPlayer.Alive() && (!sent || lastPacks != HalloweenCostumes.HatsRegistered)) {
                         lastPacks = HalloweenCostumes.HatsRegistered;
                         SendHello();
                     }
                     var ac = AmongUsClient.Instance;
-                    if (ac == null || !ac.AmHost || __instance.startState == GameStartManager.StartingStates.Countdown) return;
+                    if (!ac.Alive() || !ac.AmHost || __instance.startState == GameStartManager.StartingStates.Countdown) return;
                     if (Time.unscaledTime >= nextCheck) { nextCheck = Time.unscaledTime + 0.5f; blockers = Blockers(); }
                     if (blockers.Count == 0) return;
                     var text = __instance.GameStartText;
-                    if (text == null) return;
+                    if (!text.Alive()) return;
                     const string marker = "Unknown's Halloween";
                     if (text.text != null && text.text.Contains(marker)) return;
                     string msg = De() ? $"<color=#FF7518FF>{marker} fehlt oder ist anders: {string.Join(", ", blockers)}</color>"
                                       : $"<color=#FF7518FF>{marker} missing or different: {string.Join(", ", blockers)}</color>";
                     text.text = string.IsNullOrEmpty(text.text) ? msg : text.text + "\n" + msg;
-                    __instance.GameStartTextParent.SetActive(true);
+                    __instance.GameStartTextParent.SetOn(true);
                 } catch { }
             }
         }
