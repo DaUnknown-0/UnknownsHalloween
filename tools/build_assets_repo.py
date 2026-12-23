@@ -45,6 +45,7 @@ FOLDERS = {
     "graveyard_eject": ("", ["*.json"]),
     "candy_eject": ("", ["*.json", "*.wav"]),
     "treats": ("treats.", []),
+    "sfx": ("sfx.", []),                                        # Aufnahmen (HwSfx.cs), eigenes kleines Paket
 }
 # Resources/hw2026/<ordner>: Ressourcenname "hw2026.<ordner>.<datei>", nichts bleibt eingebettet
 HW2026 = ROOT / "Resources" / "hw2026"
@@ -75,11 +76,12 @@ def pack_of(folder, name):
         return "graveyard_map"
     if folder == "candy_eject":
         return "candy_eject"
-    if folder == "treats":
-        return "treats"
+    if folder in ("treats", "sfx"):
+        return folder
     if folder.startswith("hw2026/"):
         # Karteninhalte heissen wie ihre Karte: HollowmereMap und GraveyardMap warten auf "villa_" bzw. "graveyard_"
         sub = folder.split("/", 1)[1]
+        if sub == "summon_fig": return "fig_" + stem.split("_")[0]      # Beschwoerung: je Wesen ein Paket (HollowmereWorld.SummonAnim.cs)
         if sub.startswith("villa_"): return "villa_extras"
         if sub.startswith("graveyard_"): return "graveyard_extras"
         if sub == "music": return "hw2026_music"

@@ -457,6 +457,7 @@ namespace UnknownsHalloween {
         private static void PlayWail() {
             try {
                 if (!Constants.ShouldPlaySfx() || SoundManager.Instance == null) return;
+                if (wail == null) wail = HwSfx.Clip("banshee");
                 if (wail == null) {
                     const int rate = 44100;
                     float len = 1.6f;

@@ -551,6 +551,7 @@ namespace UnknownsHalloween {
         private static void PlayWhoosh() {
             try {
                 if (!Constants.ShouldPlaySfx() || SoundManager.Instance == null) return;
+                if (whoosh == null) whoosh = HwSfx.Clip("phantom");
                 if (whoosh == null) {
                     const int rate = 44100;
                     float len = 1.8f;

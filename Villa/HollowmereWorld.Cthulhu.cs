@@ -32,6 +32,7 @@ internal sealed partial class HollowmereWorld
     private void PactSpent(byte player)
     {
         PactProtected.Remove(player);
+        FigureStrike(player);
         if (PlayerControl.LocalPlayer != null && PlayerControl.LocalPlayer.PlayerId == player)
             Toast("The Shadow Pact absorbed a demonic attack. Its protection is spent.");
     }

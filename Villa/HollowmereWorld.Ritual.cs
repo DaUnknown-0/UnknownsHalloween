@@ -94,12 +94,14 @@ internal sealed partial class HollowmereWorld
         }
         _ritualStart = -1f;
         _demonSr = _ritualFloorGlow = null;
+        CircleBuild();                                             // HollowmereWorld.SummonAnim.cs
         SummonReset();                                             // HollowmereWorld.Summon.cs
     }
 
     private void RitualDestroy()
     {
         CloseBook();
+        FigureFree();
         if (_ritualRoot != null) Object.Destroy(_ritualRoot.gameObject);
         _ritualRoot = null;
         _demonSr = _ritualFloorGlow = null;
@@ -121,16 +123,18 @@ internal sealed partial class HollowmereWorld
         _ritualMeeting = meeting;
         SummonMeetingTick();
         SummonTick();
-        if (SummonRunning) return;
-
+        CircleTick(now);
+        BlessTick(now);
         var on = GraveyardWorld._candleOn;
         int fi = (int)(now * GraveyardWorld.Fps);
         for (int k = 0; k < 5; k++)
         {
-            if (_ritualLit[k] && _ritualCandleSr[k].Alive() && on != null && on.Length > 0) _ritualCandleSr[k].SetSprite(on[(fi + k * 3) % on.Length]);
-            if (_ritualLit[k] && _ritualCandleGlow[k].Alive())
-                _ritualCandleGlow[k].SetTint(new Color(1f, 1f, 1f, 0.8f + 0.2f * Mathf.Sin(now * 9f + k * 1.7f)));
+            if (!_ritualLit[k]) continue;
+            var (glow, wild) = SummonRunning ? CandleSummon(now, k) : (new Color(1f, 1f, 1f, 0.8f + 0.2f * Mathf.Sin(now * 9f + k * 1.7f)), 0);
+            if (_ritualCandleSr[k].Alive() && on != null && on.Length > 0) _ritualCandleSr[k].SetSprite(on[(fi * (1 + wild) + k * 3) % on.Length]);
+            if (_ritualCandleGlow[k].Alive()) _ritualCandleGlow[k].SetTint(glow);
         }
+        if (SummonRunning) return;
 
         if (_ritualStart >= 0f)
         {
@@ -173,6 +177,7 @@ internal sealed partial class HollowmereWorld
     {
         if (idx < 0 || idx >= 5 || _ritualLit[idx] == lit) return;
         _ritualLit[idx] = lit;
+        CircleLit(idx, lit);
         var on = GraveyardWorld._candleOn;
         if (_ritualCandleSr[idx].Alive()) _ritualCandleSr[idx].SetSprite(lit && on != null && on.Length > 0 ? on[0] : GraveyardWorld._candleOff);
         if (_ritualCandleGlow[idx].Alive()) _ritualCandleGlow[idx].SetOn(lit);
