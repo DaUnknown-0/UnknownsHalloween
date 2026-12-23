@@ -104,7 +104,7 @@ internal sealed partial class HollowmereWorld
         if (clip != null) return clip;
         string name = german ? "nursery_tape_de" : "nursery_tape_en";
         using var stream = HalloweenAssets.Open($"UnknownsHalloween.Resources.{name}.ogg");
-        return stream == null ? null : clip = OggClip(stream, name);
+        return stream == null ? null : clip = HwOgg.Clip(HwOgg.Decode(stream), "summon_" + name);
     }
 
     private static AudioSource PlayTapeVoice(bool german)

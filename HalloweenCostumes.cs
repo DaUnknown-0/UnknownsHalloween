@@ -1399,6 +1399,7 @@ namespace UnknownsHalloween {
                 var c = new Costume { Key = key, KillKey = key, Name = key };
                 var scene = new KillScene { Key = key, Frames = frames, Flashes = flashes, Hold = hold, Killer = false, Fps = fps,
                                             Glow = HalloweenAssets.Exists(Res + $"hk_{key}_glow_01.png") };
+                PrepareSound(key);
                 queue.Add((c, scene, victimColor, victimColor, Time.time + 20f));
                 return true;
             } catch (Exception e) {
@@ -1559,6 +1560,7 @@ namespace UnknownsHalloween {
                 bool uiBlocked = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
                 if (root.Alive()) {
                     if (uiBlocked) { EndSequence(); return; }
+                    PlaySceneSound();
                     int frame = Mathf.FloorToInt((Time.time - startTime) * activeScene.Fps);
                     if (frame >= activeScene.Frames) {
                         // the last frame stays up for the scene's hold (Medusa's statue), then the overlay closes
@@ -1654,6 +1656,49 @@ namespace UnknownsHalloween {
             KillFramePrefetch.Start(scene.Frames, Layers.Length, (f, l) => FramePath(sc, f, l));
             ShowFrame(0);
             PlayVanillaStinger(hud);
+            PlaySceneSound();
+        }
+
+        // Own sound of a scene (hk_<key>_sound.ogg in the scene's package, summoning scenes, 2026-12-23): decoded in the
+        // background as soon as the scene is queued, started with the first frame. Packages without the file stay silent.
+        private static System.Threading.Tasks.Task<HwOgg.Pcm> soundTask;
+        private static string soundKey;
+        private static AudioClip sceneClip;
+
+        private static void PrepareSound(string key) {
+            string res = Res + $"hk_{key}_sound.ogg";
+            if (soundKey == key || !HalloweenAssets.Exists(res)) return;
+            soundKey = key;
+            soundTask = System.Threading.Tasks.Task.Run(() => {
+                using var s = HalloweenAssets.Open(res);
+                return s == null ? null : HwOgg.Decode(s);
+            });
+        }
+
+        private static void PlaySceneSound() {
+            if (soundTask == null || activeScene == null || soundKey != activeScene.Key || !soundTask.IsCompleted) return;
+            var task = soundTask;
+            soundTask = null;
+            soundKey = null;
+            try {
+                if (!Constants.ShouldPlaySfx() || SoundManager.Instance == null) return;
+                sceneClip = HwOgg.Clip(task.Result, "hk_" + activeScene.Key);
+                if (sceneClip == null) return;
+                var src = SoundManager.Instance.PlaySound(sceneClip, false, 1f);
+                float late = Time.time - startTime;
+                if (src != null && late > 0.05f && late < sceneClip.length) src.time = late;   // decoder was slower than the scene
+                if (DiagOn) HalloweenPlugin.Logger?.LogInfo($"[Halloween] scene sound {activeScene.Key}: {sceneClip.length:F2} s, started {late:F2} s in");
+            } catch (Exception e) {
+                HalloweenPlugin.Logger?.LogWarning($"[Halloween] scene sound failed: {e.Message}");
+            }
+        }
+
+        private static void StopSceneSound() {
+            if (activeScene != null && soundKey == activeScene.Key) { soundTask = null; soundKey = null; }
+            if (sceneClip == null) return;
+            try { SoundManager.Instance?.StopSound(sceneClip); } catch { }
+            UnityEngine.Object.Destroy(sceneClip);
+            sceneClip = null;
         }
 
         private static void Tint(int bodyLayer, int shadeLayer, int colorId) {
@@ -1795,6 +1840,7 @@ namespace UnknownsHalloween {
             if (DiagOn && activeScene != null)
                 HalloweenPlugin.Logger?.LogInfo($"[Halloween] diag playback {activeScene.Key}: {statShown + 1} frames shown, {statSkipped} skipped, slowest change {statSlowest * 1000f:F1} ms, {picSprites.Count} pictures");
             statShown = statSkipped = 0; statSlowest = 0f;
+            StopSceneSound();
             KillFramePrefetch.Stop();
             for (int i = 0; i < shownPic.Length; i++) shownPic[i] = null;
             foreach (var e in picSprites.Values) {

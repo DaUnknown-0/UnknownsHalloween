@@ -814,34 +814,7 @@ internal sealed partial class HollowmereWorld
     private static AudioClip OggClip(string file, string name)
     {
         using var stream = File.OpenRead(file);
-        return OggClip(stream, name);
-    }
-
-    private static AudioClip OggClip(Stream stream, string name)
-    {
-        var t = Type.GetType("NVorbis.VorbisReader, UnknownsCollection");
-        if (t == null) return null;
-        var reader = Activator.CreateInstance(t, stream, false) as IDisposable;
-        try
-        {
-            int ch = (int)t.GetProperty("Channels").GetValue(reader);
-            int rate = (int)t.GetProperty("SampleRate").GetValue(reader);
-            long total = Convert.ToInt64(t.GetProperty("TotalSamples").GetValue(reader));
-            var buf = new float[total * ch];
-            var read = t.GetMethod("ReadSamples", new[] { typeof(float[]), typeof(int), typeof(int) });
-            int got = 0;
-            while (got < buf.Length)
-            {
-                int r = (int)read.Invoke(reader, new object[] { buf, got, buf.Length - got });
-                if (r <= 0) break;
-                got += r;
-            }
-            var clip = AudioClip.Create("summon_" + name, got / ch, ch, rate, false);
-            clip.SetData(buf, 0);
-            clip.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
-            return clip;
-        }
-        finally { reader?.Dispose(); }
+        return HwOgg.Clip(HwOgg.Decode(stream), "summon_" + name);
     }
 
     // ------------------------------------------------------------------ Buch
