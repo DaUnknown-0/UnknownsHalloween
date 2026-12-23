@@ -8,7 +8,7 @@ namespace UnknownsHalloween;
 
 internal static class HalloweenAssetCatalog
 {
-    public const string Tag = "v46";
+    public const string Tag = "v47";
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
@@ -24,7 +24,7 @@ internal static class HalloweenAssetCatalog
         ("fig_tyrael.hwp", 5398291L, "5f04789815af4d5be4a772616361d5eeec0111a3bb7476fa3cf2adecd6151d7f"),
         ("graveyard_eject.hwp", 5219008L, "1f3fccabc9110d8545d4cda423f7c23055e99f7893b3248c85e1b7e979443893"),
         ("graveyard_extras.hwp", 2798275L, "198257696d3930b8d723cf619e9e1bbd2826f282f0c91d007743a5d2b80e276e"),
-        ("graveyard_map.hwp", 20620794L, "eec46238b438fdc5df86110d2cb25ab49c737cc3b7de189d422ed67787058d3f"),
+        ("graveyard_map.hwp", 16352135L, "682f0b76f47e766d56e9b39229d78de880d2bc597cfacf4fa15fab3a7b7b3b9b"),
         ("hats_hk_angel.hwp", 11162500L, "1ee778c8aa81abdf0fe05bc0fb44279792fe9018d829bf770063d15baf3a2ea1"),
         ("hats_hk_demon.hwp", 8051659L, "8f3b2a145216b0c9a736c14de9befbf0fe7f97e87ad6f06e402bdf9afeaad818"),
         ("hats_hk_freddy.hwp", 5372916L, "ee5484d4589f66e13689ee95f9557d62a817fe9c3592fc7e371403b2b644202d"),
