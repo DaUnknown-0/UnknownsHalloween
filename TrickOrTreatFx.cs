@@ -1413,6 +1413,8 @@ namespace UnknownsHalloween {
 
         private static AudioClip Hic() {
             if (hicClip.Alive()) return hicClip;
+            hicClip = HwSfx.Clip("hiccup");
+            if (hicClip != null) return hicClip;
             var noise = new System.Random(11);
             double ph = 0;
             hicClip = MakeClip("treat_hic", 0.22f, (t, len) => {
@@ -1428,6 +1430,7 @@ namespace UnknownsHalloween {
         }
 
         internal static void Munch() {
+            if (munchClip == null) munchClip = HwSfx.Clip("munch_treat");
             if (munchClip == null) {
                 var noise = new System.Random(3);
                 float lp = 0f;
@@ -1442,7 +1445,12 @@ namespace UnknownsHalloween {
             Play(munchClip, 0.8f, 0f);
         }
 
+        // the game's own sabotage siren: loaded by the game, nothing of it ships with this mod
         private static AudioClip Alarm() {
+            try {
+                var ship = ShipStatus.Instance;
+                if (ship != null && ship.SabotageSound != null) return ship.SabotageSound;
+            } catch { }
             if (alarmClip.Alive()) return alarmClip;
             double ph = 0;
             alarmClip = MakeClip("treat_alarm", 0.5f, (t, len) => {

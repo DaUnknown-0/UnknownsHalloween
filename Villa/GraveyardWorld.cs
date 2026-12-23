@@ -267,6 +267,7 @@ internal sealed partial class GraveyardWorld : IAtlasMapWorld
     {
         try
         {
+            if (clip == null) clip = HwSfx.Clip(name == "ravenhollow_knell" ? "knell" : "crow");   // Aufnahme, sonst errechnet
             if (clip == null)
             {
                 var s = synth();

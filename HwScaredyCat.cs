@@ -316,6 +316,7 @@ namespace UnknownsHalloween {
         private static void PlayShriek(PlayerControl from) {
             try {
                 if (!Constants.ShouldPlaySfx() || SoundManager.Instance == null) return;
+                if (shriek == null) shriek = HwSfx.Clip("scaredycat");
                 if (shriek == null) {
                     const int rate = 44100;
                     float len = 0.75f;

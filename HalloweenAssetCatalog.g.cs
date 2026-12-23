@@ -8,12 +8,20 @@ namespace UnknownsHalloween;
 
 internal static class HalloweenAssetCatalog
 {
-    public const string Tag = "v45";
+    public const string Tag = "v46";
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
         ("candy_eject.hwp", 1517058L, "b3e789af533afae4211d747c13f9711efc300164e7242229ab6f21340233bfa1"),
         ("cine_villa.hwp", 65713655L, "8d7df4a48adbd4dd8f26674164ce70c0762230eb6ead747126578702618191a1"),
+        ("fig_baal.hwp", 6469871L, "20b863401198f1d6c989543436cc823e8f5dedbb72220f2e52270008c8c8cf4d"),
+        ("fig_bobby.hwp", 3459473L, "65639fc27611eea3b0365b756127a42b17b6c9db422e850ce4b513a40d80330d"),
+        ("fig_castiel.hwp", 4893682L, "601152b5db6bccc7b58ba8c28380615ffdf68fe3e57e8fecb15d48dd241da1d0"),
+        ("fig_cthulhu.hwp", 6709364L, "a93a9dd270c68ae37df18d30b7f74f138256c19762663e015fa78214ce5ee94f"),
+        ("fig_diablo.hwp", 6372414L, "6f7cfe59f38f1895ef949426e9555c1a0e9c303d40f6b9f04907e040272c4b86"),
+        ("fig_ghost.hwp", 1907377L, "45e021f02cbff4d9e172a8fa9ddf04f0276db4e82163ec2e4d3076a3866ac7a9"),
+        ("fig_mephisto.hwp", 4715709L, "8eee9aff3cfef16fd956169feb84f045f0383c1b746f10423ef44aac789dd815"),
+        ("fig_tyrael.hwp", 5398291L, "5f04789815af4d5be4a772616361d5eeec0111a3bb7476fa3cf2adecd6151d7f"),
         ("graveyard_eject.hwp", 5219008L, "1f3fccabc9110d8545d4cda423f7c23055e99f7893b3248c85e1b7e979443893"),
         ("graveyard_extras.hwp", 2798275L, "198257696d3930b8d723cf619e9e1bbd2826f282f0c91d007743a5d2b80e276e"),
         ("graveyard_map.hwp", 20620794L, "eec46238b438fdc5df86110d2cb25ab49c737cc3b7de189d422ed67787058d3f"),
@@ -60,6 +68,7 @@ internal static class HalloweenAssetCatalog
         ("hats_hw_xenomorph.hwp", 2299820L, "f6e3550cc9ef41cbe4d30eb5652831d04f65249a7795fbe44b375711580bb42d"),
         ("hw2026_art.hwp", 3969378L, "fb7c018a074682e30a5a45f740d67c82b88d86978d04f8818aa371e543c9c28d"),
         ("hw2026_music.hwp", 3772636L, "23d36e4680fc375b2d73b417d7b6d79af0d049c6dc433281ab6ef3f6b4a43432"),
+        ("sfx.hwp", 850896L, "b56a0737b6e9653cc7f5669b5974683fcca41192e08da5ddb15f368714c46890"),
         ("treats.hwp", 685533L, "4d976a27cb312040938a5c64060f3cc5540eaded8a7a2333b28ed24640051757"),
         ("villa_eject.hwp", 3962135L, "bbfcf687e6c3f242c038ef7bc79562cbef0510f440a13228a6586057e76a34ab"),
         ("villa_extras.hwp", 8683742L, "16c5affb502e68c06d32d351f1b204cb450375f4795f58d5091fd1758276cef9"),

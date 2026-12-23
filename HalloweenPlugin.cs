@@ -40,7 +40,7 @@ public class HalloweenPlugin : BasePlugin
 {
     public const string PluginGuid = "com.daunknown.unknownshalloween";
     public const string PluginName = "Unknown's Halloween";
-    public const string PluginVersion = "1.2.1.5";
+    public const string PluginVersion = "1.2.1.6";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
     private const string AtlasGuid = "com.daunknown0.atlas";
 
@@ -121,6 +121,8 @@ public class HalloweenPlugin : BasePlugin
             "Leave empty. Test override for the asset download (only the asset repository or http://127.0.0.1:<port>/).");
         var assetHost = AddComponent<HalloweenAssetHost>();
         HalloweenAssets.Start(assetHost, source.Value);
+        EjectSynth.Recorded = HwSfx.Clip;
+        EjectSynth.Prepare = HwSfx.Warm;
         // costumes added later without a mod update (extra/costumes.json in the asset repository)
         HalloweenExtraCostumes.Start(assetHost);
 

@@ -98,6 +98,8 @@ internal sealed partial class HollowmereWorld
         ClearSummonPlayers();
         _pendingBodies.Clear(); _splitTop.Clear(); _splitMat.Clear(); _poisoned.Clear();
         _summonAt = -1f; _summoner = 255;
+        FigureFree();
+        _jetSr = null;
         _beingSr = _beingGlow = _wingShadow = null;
         _fx.Clear();
         _secretTaskAdded = false;
@@ -175,6 +177,7 @@ internal sealed partial class HollowmereWorld
         _beingSr.sprite = BeingSprite(being);
         _beingSr.color = being == Being.Ghost ? new Color(0.8f, 0.9f, 1f, 0.75f) : Color.white;
         _beingGlow.color = BeingGlow[(int)being];
+        FigureStart(being);
         _beingSr.gameObject.SetActive(true);
         _beingGlow.gameObject.SetActive(true);
         if (being == Being.Bobby) AngelsAsleep = true;                 // jeder Client, bis zum Meeting (Angel.cs)
@@ -205,7 +208,8 @@ internal sealed partial class HollowmereWorld
         float dur = _being == Being.Ghost ? GhostSecs : SummonSecs;
         // Aufstieg 1 s (von unten aufgerichtet), sanftes Schweben, am Ende 1 s Absinken
         float rise = Mathf.Clamp01(t / 1f), sink = Mathf.Clamp01((t - dur) / 1f);
-        if (_beingSr.Alive())
+        if (_fig != null) FigureTick(now, t, dur);
+        else if (_beingSr.Alive())
         {
             float k = rise * (1f - sink);
             _beingSr.SetScale(new Vector3(1f, Mathf.Max(0.01f, k), 1f));
@@ -220,7 +224,7 @@ internal sealed partial class HollowmereWorld
         }
         if (_being == Being.Castiel && _wingShadow.Alive())
             _wingShadow.SetTint(new Color(0f, 0f, 0f, 0.55f * Mathf.Clamp01(t / 0.6f) * Mathf.Clamp01((2.6f - t) / 0.8f)));
-        if (_being <= Being.Mephisto && (_being == Being.Diablo || _being == Being.Baal) && now >= _nextFireFx)
+        if (_fig == null && _being <= Being.Mephisto && (_being == Being.Diablo || _being == Being.Baal) && now >= _nextFireFx)
         {
             _nextFireFx = now + 0.12f;
             Spawn(_puffSprite ??= PaintPuff(), RitualAt + new Vector2(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(-0.3f, 0.2f)),
@@ -244,6 +248,7 @@ internal sealed partial class HollowmereWorld
     private void EndSummon()
     {
         _summonAt = -1f;
+        FigureFree();
         if (_beingSr != null) _beingSr.gameObject.SetActive(false);
         if (_beingGlow != null) _beingGlow.gameObject.SetActive(false);
         if (_wingShadow != null) _wingShadow.gameObject.SetActive(false);
@@ -378,7 +383,10 @@ internal sealed partial class HollowmereWorld
         if (kind == 0 && ids.Count > 0) HwKillCheckGuard.Ensure("the armour (blessing)", false);   // jeder Client: er kann der Moerder sein
         var lp = PlayerControl.LocalPlayer;
         if (lp != null && ids.Contains(lp.PlayerId))
+        {
+            BlessLights(kind);
             Toast(kind == 0 ? "A blessing armours you until the next meeting." : kind == 1 ? "Castiel's grace will shield you from the next vote." : "The Shadow Pact shields you from one demonic attack until the next meeting.");
+        }
     }
 
     // ------------------------------------------------------------------ Meeting: Segen enden, Gnade wirkt (Host)
@@ -542,6 +550,7 @@ internal sealed partial class HollowmereWorld
     private void NoteVictim(byte pid, int kind)
     {
         _pendingBodies[pid] = (kind, Time.time);
+        if (kind != 1) FigureStrike(pid);                             // Gift: das Wesen schlug schon beim Vergiften zu
         if (kind == 2) CaptureTopHalf(pid);
         if (kind == 4)
         {
@@ -581,6 +590,7 @@ internal sealed partial class HollowmereWorld
     {
         var p = PlayerControl.AllPlayerControls.ToArray().FirstOrDefault(x => x != null && x.PlayerId == pid);
         if (p == null) return;
+        FigureStrike(pid);
         try { foreach (var sr in p.GetComponentsInChildren<SpriteRenderer>()) if (sr != null && sr.gameObject.activeInHierarchy) sr.color = Color.Lerp(sr.color, new Color(0.6f, 1f, 0.5f), 0.35f); } catch { }
         if (PlayerControl.LocalPlayer != null && PlayerControl.LocalPlayer.PlayerId == pid) Toast("Mephisto's poison burns in your veins...");
     }
