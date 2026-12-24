@@ -55,7 +55,7 @@ namespace UnknownsHalloween {
         private static volatile ArrayPool<byte> Pool = NewPool();
         private static ArrayPool<byte> NewPool() => ArrayPool<byte>.Create(16 * 1024 * 1024, 32);
         private static bool pooled;
-        private const int Ahead = 10;                 // frames the worker may decode in front of the playback
+        private const int Ahead = 4;                  // frames the worker may decode in front of the playback
         private static volatile int watermark;        // highest frame the playback has asked for
 
         /// <summary>The picture is on the GPU: its pixel buffer goes back to the pool.</summary>
