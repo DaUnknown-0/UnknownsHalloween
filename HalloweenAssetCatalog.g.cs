@@ -8,7 +8,7 @@ namespace UnknownsHalloween;
 
 internal static class HalloweenAssetCatalog
 {
-    public const string Tag = "v49";
+    public const string Tag = "v50";
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
@@ -47,25 +47,25 @@ internal static class HalloweenAssetCatalog
         ("hats_hk_xeno.hwp", 4131431L, "afbe29fdca7359a67872e79d7873c52b538acfd9a253b047e44ee99355fd2ad6"),
         ("hats_hk_xenobite.hwp", 4242488L, "430cc7a36c71b04e3db208b03a91331db160bab3d005ab0eb94a019f5634d33f"),
         ("hats_hl_spider.hwp", 256128L, "c2e4b975e8327a9d8d647652d232c8acac1eeaa04a013dff5a5075eeaa782aad"),
-        ("hats_hw_angel.hwp", 2512985L, "968563ad6ecd22ab83c713f4a99add7bdc6e7ca89e9a4a49478cff67f856209a"),
-        ("hats_hw_bvb.hwp", 1171248L, "a01c90aac825ac20eaa9f52d99f1252638804f071af944c80422af8fc40b2ad4"),
+        ("hats_hw_angel.hwp", 2565570L, "f639a6eb9afdcb710bdbfd4a5b97669bebc444da1588a3f7d7417465e447cc22"),
+        ("hats_hw_bvb.hwp", 1230061L, "db853265236e5136a3acd1c4b7c1c7cf601ef9ab94ec1e35931690747bfa1609"),
         ("hats_hw_castiel.hwp", 1371259L, "bf5c03a942e6d28cb8e0e26bb1cd18fce878be6e3f3de5da9a213df5bbc21e1b"),
         ("hats_hw_corpse.hwp", 88105L, "2a02e8f36080654d0c976061cf1fcbd548d4b3ff4e5b2d2d28231839c1af98fc"),
         ("hats_hw_dean.hwp", 1345147L, "29e2243182426550f8f7c17c812bc36d8d844e280268d7d9af34da9677dfd131"),
-        ("hats_hw_freddy.hwp", 1640035L, "cc8845539d7bd02975b263c3143038f50c3f2eeb50ebdf61bd066f4370c110f1"),
-        ("hats_hw_ghostface.hwp", 1778288L, "a6ba7151e7f8d24dcff07ab8bacbd9d39ed60c6b505cd744c86147776b378cb0"),
-        ("hats_hw_jason.hwp", 1224310L, "a75d71b0541ec1ead0aec5fe1a16fa6bd5f083c92d21e24da2ed245fc430be3e"),
-        ("hats_hw_medusa.hwp", 3182469L, "692c6aedab03fe792c0b98231d3b29c6af0344014ebd4b275765a03b0321c118"),
-        ("hats_hw_predator.hwp", 2332864L, "e86199cd5ae6651d695fe89c0b5d98e5eff1cf1329ed9fe4802a72f375fbdac2"),
-        ("hats_hw_pumpkin.hwp", 1324949L, "b530009d0b9b8e9d829928f37215fc48481355098f59dcf8c8d487302c49b318"),
-        ("hats_hw_reaper.hwp", 2808364L, "699ab7ec03574f4b5c346edc88eb35d8ccff0c1bdf0ffe8a9c53e45adb26ae7e"),
-        ("hats_hw_sadako.hwp", 2054165L, "c87776c4c7ff59bb43629cecf3ee45f4e4eda9552822d0d621459e7785705e47"),
+        ("hats_hw_freddy.hwp", 1735771L, "610ecb1b552a3fb87dfaa945755f07b6100a8a891019e20f5ec80827ad86f9a9"),
+        ("hats_hw_ghostface.hwp", 1822056L, "f8e5bcb0cb3138a9bb5faf199475573e760a95279a62711cde4c06cdc8f11513"),
+        ("hats_hw_jason.hwp", 1293424L, "66fb3688a29a63f2b56ccd1b0bb55d4804b7623ca3836657c898f3698f2c9d60"),
+        ("hats_hw_medusa.hwp", 2904491L, "b384fc211624b999ca9bd48a8cfcea737136e48093089dc8622e7c965650f2d2"),
+        ("hats_hw_predator.hwp", 2433883L, "ae3c4c77c3f0d410faa95062e13cd26e5b643fdcd31d5f48d600e1d6ff8334d5"),
+        ("hats_hw_pumpkin.hwp", 1468264L, "2a409d0b36629b4daeec68c8f0275c844798489e712424a1627144badb6889a4"),
+        ("hats_hw_reaper.hwp", 1073671L, "63a4dc5f1b4bd81624b31cb281cca7420181ade9966ec357c6cc770a93acd302"),
+        ("hats_hw_sadako.hwp", 2095517L, "375e7fe46e623a58e1e0b108540d2b74932a7182f584661d728cbebadd5bd2c1"),
         ("hats_hw_sam.hwp", 1521996L, "f57257efef54fd8fc11e7b63c643bf3c50db17dd5ae9aeeb9677048dda756af2"),
-        ("hats_hw_spider.hwp", 3972125L, "85e4ca7f1e27c1f0f96821ace003107665cdb8d932907e21182c3dc326780f43"),
-        ("hats_hw_thing.hwp", 1641460L, "0e24b9b79014d689fbcbb476babeeb6000c0ed176b06fce14cdc913617bf5977"),
-        ("hats_hw_vampire.hwp", 1287087L, "a0b43ae92cf854e035fc8e6d51f48eeccc33c48826d552b07e886bca55d50148"),
-        ("hats_hw_weepingangel.hwp", 3150038L, "6f1e216c80bf61496093da11b6cfaebc3e8e7dcdb200b02d52ec39b28c10ba40"),
-        ("hats_hw_xenomorph.hwp", 2299820L, "f6e3550cc9ef41cbe4d30eb5652831d04f65249a7795fbe44b375711580bb42d"),
+        ("hats_hw_spider.hwp", 4076241L, "0dff69765a84f2db7b44aadee1a43617f8e89d8e3491f7e7858a6a7c065d5e0b"),
+        ("hats_hw_thing.hwp", 1725561L, "f14579bc20034d7ae78e58f107e491677b4ee361a399e3485dc4a1db1d34e7cf"),
+        ("hats_hw_vampire.hwp", 1192301L, "c5c7ecbd15c5acb5476de527ccf4c701ec1bd2e1221d9b2c7d235460d4d43d90"),
+        ("hats_hw_weepingangel.hwp", 3243751L, "67294ac06750e024c395cca097e89b6eabf6ebca30e60d365eaaaf26d07d6f7a"),
+        ("hats_hw_xenomorph.hwp", 2359471L, "484463db0f53bd5ddda56c13a9ad97442e6a08e623b28fdd25c61f3c9a3ee513"),
         ("hw2026_art.hwp", 5410276L, "72450b1555ba1b43515a9941e17f9ee231513ef469f183ed15cbb4be85b8d3a1"),
         ("hw2026_music.hwp", 3772636L, "23d36e4680fc375b2d73b417d7b6d79af0d049c6dc433281ab6ef3f6b4a43432"),
         ("sfx.hwp", 850896L, "b56a0737b6e9653cc7f5669b5974683fcca41192e08da5ddb15f368714c46890"),
