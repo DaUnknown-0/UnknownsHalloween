@@ -74,6 +74,7 @@ namespace UnknownsHalloween {
             public int KillFrames;
             public int[] Flashes;       // frames on which the red band flashes
             public float KillHold;      // seconds the last kill frame stays up before the overlay closes (0 = closes right away)
+            public float KillSceneFps = KillFps;   // own clock of the main cutscene (Weeping Angels: 90 frames at 22.5 fps = 4 s, "sent back in time")
             public bool HasLegs;        // walk loop has painted legs -> hide the back layer while running
             public Sprite[] Idle, Walk;
             public bool HasAccent;      // highlight masks (hw_<Key>_acc_N) that are tinted in the wearer's colour
@@ -112,6 +113,20 @@ namespace UnknownsHalloween {
             public bool Glow;           // has the soft light layer hk_<Key>_glow_NN (low resolution, drawn on top)
         }
 
+        /// <summary>Scenes drawn as one continuous movement (every frame its own picture, no cuts): the red band flickers softly
+        /// around the flash frames instead of switching for one frame, and only a handful of pictures stays in memory, because
+        /// none of them ever comes back.</summary>
+        private static readonly HashSet<string> FlowingScenes = new() { "angel_a1", "angel_a2", "angel_a3", "angel_a4" };
+        private const int FlowingKeepPictures = 4;
+        private const float FlowingFlashReach = 4f;     // frames from the middle of a flicker back to the dark band
+
+        private static float FlashAmount(KillScene s, int frame) {
+            if (!FlowingScenes.Contains(s.Key)) return Array.IndexOf(s.Flashes, frame) >= 0 ? 1f : 0f;
+            float a = 0f;
+            foreach (int mid in s.Flashes) a = Mathf.Max(a, 1f - Mathf.Abs(frame - mid) / FlowingFlashReach);
+            return a;
+        }
+
         private static readonly Dictionary<Costume, KillScene> mainScene = new();
 
         /// <summary>The costume's own cutscene or one of its alternatives. <paramref name="key"/> names
@@ -119,7 +134,7 @@ namespace UnknownsHalloween {
         /// the victim's client, so the draw needs no syncing.</summary>
         private static KillScene PickScene(Costume c, string key = null) {
             if (!mainScene.TryGetValue(c, out var main))
-                mainScene[c] = main = new KillScene { Key = c.KillKey, Frames = c.KillFrames, Flashes = c.Flashes, Hold = c.KillHold, Killer = c.KillerLayers };
+                mainScene[c] = main = new KillScene { Key = c.KillKey, Frames = c.KillFrames, Flashes = c.Flashes, Hold = c.KillHold, Killer = c.KillerLayers, Fps = c.KillSceneFps };
             if (c.Alt == null || c.Alt.Length == 0) return main;
             if (key != null) return c.Alt.FirstOrDefault(x => x.Key == key) ?? main;
             int i = UnityEngine.Random.Range(0, c.Alt.Length + 1);
@@ -212,15 +227,15 @@ namespace UnknownsHalloween {
             // 2026-10-25 (User: Engelskin nach Vorbild der Karten-Engel, jedes Bild von GPT; villa_qwen/angel_costume.py): Weeping
             // Angel. The image IS the figure (stone crewmate with wings), the visor glows in the wearer's colour (accent). Idle:
             // weeps, peeks with a cracked visor, hides again (IdleFps 6). Walk: stalks with claws on its own clock (StillWalk).
-            // Kill: the four Weeping Angel scenes of Hollowmere Manor (hk_angel_a1..a4, "Blink" with three flashes). Option 1946.
-            new Costume { Key = "weepingangel", KillKey = "angel_a1", Name = "Halloween Weeping Angel", KillFrames = 48, Flashes = new[] { 13, 25, 37 }, KillHold = 0.4f,
+            // Kill: the four Weeping Angel scenes of Hollowmere Manor (hk_angel_a1..a4, the victim is sent back in time). Option 1946.
+            new Costume { Key = "weepingangel", KillKey = "angel_a1", Name = "Halloween Weeping Angel", KillFrames = 90, Flashes = new[] { 19, 34 }, KillHold = 0f, KillSceneFps = 22.5f,
                 // 2026-10-26 (User: "er fliegt wirklich, die Fluegel flattern"): walking is a GPT flight cycle (villa_qwen/walk2.py), the
                 // figure hovers over its own shadow; the first 4 walk frames take off (and play backwards when it lands).
                 HasLegs = false, HasAccent = true, HidesBody = true, StillWalk = true, WalkFps = 12f, IdleFps = 6f, WalkIntro = 4,
                 Alt = new[] {
-                    new KillScene { Key = "angel_a2", Frames = 48, Flashes = new[] { 13, 25, 37 }, Hold = 0.4f },
-                    new KillScene { Key = "angel_a3", Frames = 48, Flashes = new[] { 13, 25, 37 }, Hold = 0.4f },
-                    new KillScene { Key = "angel_a4", Frames = 48, Flashes = new[] { 13, 25, 37 }, Hold = 0.4f } } },
+                    new KillScene { Key = "angel_a2", Frames = 90, Flashes = new[] { 19, 34 }, Fps = 22.5f },
+                    new KillScene { Key = "angel_a3", Frames = 90, Flashes = new[] { 19, 34 }, Fps = 22.5f },
+                    new KillScene { Key = "angel_a4", Frames = 90, Flashes = new[] { 19, 34 }, Fps = 22.5f } } },
         };
 
         // ==================== host options (2026-10-07) ====================
@@ -530,7 +545,7 @@ namespace UnknownsHalloween {
             to.HasAccent = from.HasAccent; to.HasLegs = from.HasLegs; to.NoLiveBob = from.NoLiveBob;
             to.StillWalk = from.StillWalk; to.HidesBody = from.HidesBody;
             to.KillKey = from.KillKey; to.KillFrames = from.KillFrames; to.Flashes = from.Flashes;
-            to.KillHold = from.KillHold; to.KillerLayers = from.KillerLayers; to.Alt = from.Alt;
+            to.KillHold = from.KillHold; to.KillSceneFps = from.KillSceneFps; to.KillerLayers = from.KillerLayers; to.Alt = from.Alt;
         }
 
         // 2026-10-30 (the first bat lacked a back image and needed a restart): TOR reads a hat's pictures only when it
@@ -1428,10 +1443,10 @@ namespace UnknownsHalloween {
         // (ShowFrame), so one less than the Blender frame numbers in Assets/SummonKills3D/scene_*.py (S.flashes).
         private static readonly (string Key, string Label, int Frames, int[] Flashes, float Hold, float Fps)[] Standalone = {
             ("demon", "Demon (pentagram)", 48, new[] { 22, 36 }, 0.5f, KillFps),
-            ("angel_a1", "Weeping Angel: Mourning", 48, new[] { 13, 25, 37 }, 0.4f, KillFps),
-            ("angel_a2", "Weeping Angel: Hooded", 48, new[] { 13, 25, 37 }, 0.4f, KillFps),
-            ("angel_a3", "Weeping Angel: Cherub", 48, new[] { 13, 25, 37 }, 0.4f, KillFps),
-            ("angel_a4", "Weeping Angel: Ruined", 48, new[] { 13, 25, 37 }, 0.4f, KillFps),
+            ("angel_a1", "Weeping Angel: Mourning", 90, new[] { 19, 34 }, 0f, 22.5f),
+            ("angel_a2", "Weeping Angel: Hooded", 90, new[] { 19, 34 }, 0f, 22.5f),
+            ("angel_a3", "Weeping Angel: Cherub", 90, new[] { 19, 34 }, 0f, 22.5f),
+            ("angel_a4", "Weeping Angel: Ruined", 90, new[] { 19, 34 }, 0f, 22.5f),
             ("summon_diablo", "Summoning: Diablo", 120, new[] { 54, 79 }, 0.6f, 24f),
             ("summon_baal", "Summoning: Baal", 120, new[] { 63, 87 }, 0.6f, 24f),
             ("summon_mephisto", "Summoning: Mephisto", 120, new[] { 91 }, 0.6f, 24f),
@@ -1793,8 +1808,7 @@ namespace UnknownsHalloween {
                 shownPic[i] = pic;
             }
             EvictUnshown();
-            if (band.Alive()) band.SetTint(Array.IndexOf(activeScene.Flashes, frame) >= 0
-                ? (HalloweenPlugin.Calm ? Color.Lerp(BandDark, BandFlash, 0.2f) : BandFlash) : BandDark);
+            if (band.Alive()) band.SetTint(Color.Lerp(BandDark, BandFlash, FlashAmount(activeScene, frame) * (HalloweenPlugin.Calm ? 0.2f : 1f)));
         }
 
         // The costume scenes keep every picture until the end (they come back to earlier ones). A long high-resolution
@@ -1805,7 +1819,7 @@ namespace UnknownsHalloween {
         private static readonly List<KillFramePrefetch.Picture> evict = new();
 
         private static void EvictUnshown() {
-            if (picSprites.Count <= KeepPictures) return;
+            if (picSprites.Count <= (activeScene != null && FlowingScenes.Contains(activeScene.Key) ? FlowingKeepPictures : KeepPictures)) return;
             evict.Clear();
             foreach (var p in picSprites.Keys) if (Array.IndexOf(shownPic, p) < 0) evict.Add(p);
             foreach (var p in evict) {
@@ -2129,8 +2143,8 @@ namespace UnknownsHalloween {
                     Add(0.2f, () => { if (jason != null) lp.RpcSetHat(jason); });
                     Add(0.8f, () => DiagShot("swap_5_jason"));
                 }
-                void SceneShots(string shotKey, string sceneKey, int frames, float hold) {
-                    float len = frames / KillFps;
+                void SceneShots(string shotKey, string sceneKey, int frames, float hold, float fps = KillFps) {
+                    float len = frames / fps;
                     // shots at 15/35/55/75/95 % of the scene, 0.5 s after its end (Medusa: statue still held) and after the hold
                     var shots = new List<(string tag, float t)>();
                     foreach (float f in new[] { 0.15f, 0.35f, 0.55f, 0.75f, 0.95f }) shots.Add(((shots.Count).ToString(), len * f));
@@ -2144,9 +2158,9 @@ namespace UnknownsHalloween {
                 }
                 foreach (var c in pick) {
                     if (c.KillKey == null) continue;
-                    SceneShots(c.Key, c.KillKey, c.KillFrames, c.KillHold);
+                    SceneShots(c.Key, c.KillKey, c.KillFrames, c.KillHold, c.KillSceneFps);
                     // alternative scenes too (2026-10-26: xenobite, jasonlift redrawn)
-                    if (c.Alt != null) foreach (var s in c.Alt) SceneShots(s.Key, s.Key, s.Frames, s.Hold);
+                    if (c.Alt != null) foreach (var s in c.Alt) SceneShots(s.Key, s.Key, s.Frames, s.Hold, s.Fps);
                 }
                 Add(1.0f, () => HalloweenPlugin.Logger?.LogInfo("[Halloween] diag: all done"));
                 Add(0f, () => Application.Quit());

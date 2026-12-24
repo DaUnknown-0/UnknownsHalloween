@@ -8,7 +8,7 @@ namespace UnknownsHalloween;
 
 internal static class HalloweenAssetCatalog
 {
-    public const string Tag = "v50";
+    public const string Tag = "v51";
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
@@ -25,7 +25,7 @@ internal static class HalloweenAssetCatalog
         ("graveyard_eject.hwp", 2966455L, "e400fa4dc4db7503ba318b00ce868eba0376657da612fcee0dd924b0170bf4a9"),
         ("graveyard_extras.hwp", 2798275L, "198257696d3930b8d723cf619e9e1bbd2826f282f0c91d007743a5d2b80e276e"),
         ("graveyard_map.hwp", 16343564L, "4a69665566a2818d4382e764b87b3d4c10124bb754b26996f742009ddf86b8dc"),
-        ("hats_hk_angel.hwp", 22940448L, "eda4f843bf4a681f35624b16bfbfa19f15d9407eebd2846f5e10dcae9d50443b"),
+        ("hats_hk_angel.hwp", 48130181L, "ed20669fb229bfe478fb914cca021f951fec8f37395947b848835c182c294543"),
         ("hats_hk_demon.hwp", 8949672L, "f42878c9f7c58acc411a3fe136829110e70a8b0a26414bb56c4d02ab93780fb5"),
         ("hats_hk_freddy.hwp", 3543574L, "34c18d74aa301e2d809ee42fbf3599f7e06dfd6917fb535a47a3a3269ce17b73"),
         ("hats_hk_ghostface.hwp", 5846537L, "7d91aaf75a58c89ba3abcad568c00b2fbe0372dcf65970ec18020923174f0d2f"),
@@ -64,7 +64,7 @@ internal static class HalloweenAssetCatalog
         ("hats_hw_spider.hwp", 4076241L, "0dff69765a84f2db7b44aadee1a43617f8e89d8e3491f7e7858a6a7c065d5e0b"),
         ("hats_hw_thing.hwp", 1725561L, "f14579bc20034d7ae78e58f107e491677b4ee361a399e3485dc4a1db1d34e7cf"),
         ("hats_hw_vampire.hwp", 1192301L, "c5c7ecbd15c5acb5476de527ccf4c701ec1bd2e1221d9b2c7d235460d4d43d90"),
-        ("hats_hw_weepingangel.hwp", 3243751L, "67294ac06750e024c395cca097e89b6eabf6ebca30e60d365eaaaf26d07d6f7a"),
+        ("hats_hw_weepingangel.hwp", 4783763L, "6195fe2a94bcf594b85f56f88fe5faa95234a869dd60cc37cfa27be83fb57bd0"),
         ("hats_hw_xenomorph.hwp", 2359471L, "484463db0f53bd5ddda56c13a9ad97442e6a08e623b28fdd25c61f3c9a3ee513"),
         ("hw2026_art.hwp", 5410276L, "72450b1555ba1b43515a9941e17f9ee231513ef469f183ed15cbb4be85b8d3a1"),
         ("hw2026_music.hwp", 3772636L, "23d36e4680fc375b2d73b417d7b6d79af0d049c6dc433281ab6ef3f6b4a43432"),
@@ -72,6 +72,6 @@ internal static class HalloweenAssetCatalog
         ("treats.hwp", 685533L, "4d976a27cb312040938a5c64060f3cc5540eaded8a7a2333b28ed24640051757"),
         ("villa_eject.hwp", 2646188L, "3c9a90ce1c3ed6ddf8ce03f3b271338a438c73ec7072631ac288d8879a8af440"),
         ("villa_extras.hwp", 8683742L, "16c5affb502e68c06d32d351f1b204cb450375f4795f58d5091fd1758276cef9"),
-        ("villa_map.hwp", 31829960L, "397f2e397302cdf77a52926f5369d14943a1392a22b4fa0e2198744428575843"),
+        ("villa_map.hwp", 33363223L, "a37e17d0b88417d891c9fd69ed71bf8fb228e02697e4ad6cc43783f69b09119a"),
     };
 }
