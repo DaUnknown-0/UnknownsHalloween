@@ -40,7 +40,7 @@ internal static class VillaSmall
     };
     public static readonly Vector2[][] Opaque =
     {
-        new Vector2[] { new(2.000f, 5.800f), new(2.000f, 3.600f), new(-2.000f, 3.600f), new(-2.000f, 5.800f) },
+        new Vector2[] { new(1.650f, 5.800f), new(1.650f, 3.700f), new(-1.650f, 3.700f), new(-1.650f, 5.800f) },
         new Vector2[] { new(-4.300f, 5.150f), new(-4.300f, 4.700f), new(-5.000f, 4.700f), new(-5.000f, 5.150f) },
         new Vector2[] { new(8.000f, 13.750f), new(8.000f, 13.150f), new(6.800f, 13.150f), new(6.800f, 13.750f) },
         new Vector2[] { new(-15.200f, 5.000f), new(-15.200f, 3.200f), new(-16.750f, 3.200f), new(-16.750f, 5.000f) },
@@ -182,7 +182,7 @@ internal static class VillaSmall
     public const float PropPixelsPerMeter = 160f;
     public static readonly (string Kind, int Atlas, int X, int Y, int W, int H, float WorldX, float WorldY, float BaseY, float FootX0, float FootX1)[] Props =
     {
-        ("freitreppe", 3, 708, 1371, 736, 677, -2.300f, 3.300f, 3.600f, -2.000f, 2.000f),
+        ("freitreppe", 3, 708, 1371, 736, 677, -2.300f, 3.300f, 3.700f, -1.650f, 1.650f),
         ("standuhr", 7, 708, 464, 224, 386, -5.350f, 4.350f, 4.700f, -5.000f, -4.300f),
         ("funktisch", 7, 892, 857, 512, 388, 5.800f, 12.650f, 13.150f, 6.300f, 8.500f),
         ("kessel", 3, 1412, 724, 408, 641, -17.250f, 2.700f, 3.200f, -16.750f, -15.200f),
@@ -446,8 +446,8 @@ internal static class VillaSmall
         ("Prop/kandelaber/3.450/5.550/off", 4, 1494, 133, 496, 637, 0.0000f, 0.0000f),
         ("Prop/kandelaber/30.700/-19.850/off", 5, 0, 1411, 496, 637, 0.0000f, 0.0000f),
         ("Prop/kandelaber/4.050/19.150/off", 5, 498, 1411, 496, 637, 0.0000f, 0.0000f),
-        ("Prop/portrait/-5.300/21.000/l", 5, 996, 1584, 192, 464, 0.0000f, 0.0000f),
-        ("Prop/portrait/-5.300/21.000/r", 5, 1190, 1584, 192, 464, 0.0000f, 0.0000f),
+        ("Prop/portrait/-5.300/23.400/l", 5, 996, 1584, 192, 464, 0.0000f, 0.0000f),
+        ("Prop/portrait/-5.300/23.400/r", 5, 1190, 1584, 192, 464, 0.0000f, 0.0000f),
         ("Prop/portrait_dame/9.338/0.031/l", 7, 0, 114, 164, 163, 0.0000f, 0.0000f),
         ("Prop/portrait_dame/9.338/0.031/r", 7, 166, 114, 164, 163, 0.0000f, 0.0000f),
         ("Prop/portrait_katze/15.900/-9.019/l", 5, 688, 665, 240, 355, 0.0000f, 0.0000f),

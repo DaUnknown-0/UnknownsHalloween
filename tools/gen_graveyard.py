@@ -50,6 +50,9 @@ def shape_geom(s):
     if s[0] == "ellipse":
         from shapely import affinity
         return affinity.scale(Point(s[1], s[2]).buffer(1, 16), s[3], s[4])
+    if s[0] == "poly":
+        from shapely.geometry import Polygon
+        return Polygon(s[1])
     raise ValueError(s)
 
 
@@ -443,7 +446,7 @@ def emit(ctx, tiles, ppm, props, console_sprites, extra):
     open_air = box(BX0, BY0, BX1, BY1).difference(unary_union(ctx.shells))
     shadow = unary_union([open_air, walk, translate(walk, 0, 0.45)]).buffer(0)
     opaque = [shape_geom(L.hit_shape(s, k)) for k, s, m in L.PROPS if m == "opaque"]
-    glass = [shape_geom(L.hit_shape(s, k)) for k, s, m in L.PROPS if m == "glass"]
+    glass = [shape_geom(L.hit_shape(s, k)) for k, s, m in L.PROPS if m == "glass"] + [shape_geom(s) for s in L.EXTRA_GLASS]
     edges = unary_union([LineString(r + [r[0]]) for r in rings_of(walk)])
     room_u = unary_union([g for _n, _s, g in rms.values()])
     halls = [g for g in geom_parts(walk.difference(room_u).buffer(0)) if g.area > 1.0]
