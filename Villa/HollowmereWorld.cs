@@ -133,6 +133,8 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
             // 28.10. (Feedback DrSuspect, n26/n27): zwei weitere Verhaltensweisen der Engel zur Wahl
             AngelBehaviour = CustomOption.Create(1955, CustomOption.CustomOptionType.General, "Weeping Angels Behaviour",
                 new[] { "Gaze", "Awaken", "Stages" }, AngelAttack);
+            // 24.12. (User): Leichen von Engel-Opfern kommen und gehen, Melden spult vorher zurueck (HollowmereWorld.AngelBody.cs)
+            AngelTimeBodies = CustomOption.Create(2161, CustomOption.CustomOptionType.General, "Victims Slip Through Time", true, AngelAttack);
             // 28.10. (n40-n43): Beschwoerung am Pentagramm, Buch in der Bibliothek (HollowmereWorld.Summon.cs)
             Summoning = CustomOption.Create(1954, CustomOption.CustomOptionType.General, "Summoning Circle",
                 new[] { "Easy", "Hard", "Off" }, null, false, null, "Hollowmere Manor");
@@ -357,6 +359,8 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
     public void Tick(float dt)
     {
         try { AngelTick(); } catch (Exception e) { AngelError(e); }
+        try { AngelBlendTick(); } catch (Exception e) { AngelError(e); }
+        try { RewindTick(); HeldReportTick(); AngelBodyTick(); } catch (Exception e) { AngelError(e); }
         try { BreakoutFrame(); } catch (Exception e) { AngelError(e); }
         try { RitualTick(); } catch (Exception e) { RitualError(e); }
         try { GraveTick(); } catch { }
@@ -494,6 +498,8 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         _shut.Clear();
         RitualDestroy();
         AngelMoveDestroy();
+        AngelBlendDestroy();
+        AngelBodyDestroy();
         HollowmereUpperTasks.Reset();
         WalkTarget = null;
     }
@@ -659,6 +665,11 @@ internal sealed partial class HollowmereWorld : IAtlasMapWorld
         else if (sub == SubAngelVictim)
         {
             HandleAngelRpc(reader);
+        }
+        else if (sub == SubAngelRewind)
+        {
+            if (w == null || !UCRpc.RequireHost("Hollowmere.AngelRewind")) return;
+            RewindStart();
         }
         else if (sub == SubScenePreview)
         {

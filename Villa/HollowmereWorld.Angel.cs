@@ -38,7 +38,7 @@ using UnknownsHalloween.Fast; // Time, Mathf, Vector2 ... of UnityMath.cs / Unit
 
 internal sealed partial class HollowmereWorld
 {
-    public static CustomOption AngelAttack, AngelBehaviour;
+    public static CustomOption AngelAttack, AngelBehaviour, AngelTimeBodies;
 
     // 28.10. (Feedback DrSuspect n26/n27): Verhalten 1 "Awaken" = jeder Engel hat einen Aufwach-Timer (5 s, solange ihn jemand
     // sieht und niemand ihn anschaut), dann im Sekundentakt Stufe 1 -> 3 und bleibt wach bis zum Meeting; Verhalten 2 "Stages" =
@@ -62,6 +62,9 @@ internal sealed partial class HollowmereWorld
         public float NextJump;
         public BoxCollider2D Collider;          // wandert mit (statt des Glass-Kolliders von Atlas)
         public Vector2 ColliderSize, ColliderOffset;
+        public bool Blend;                      // drawn in-between pictures are there (HollowmereWorld.AngelBlend.cs)
+        public int ChainAt;                     // picture shown now: place in AngelChain
+        public float ChainNext, ChainSecs;      // time of the next picture, seconds per picture
     }
 
     private enum AngelSight { Hidden, Away, Watched }
@@ -91,9 +94,6 @@ internal sealed partial class HollowmereWorld
     // engel bekommen reihum eine Variante, sortiert nach Position (x, dann y): rechnet jeder Client gleich, ohne RPC. Der
     // Brunnenengel ist a1. tools: villa_qwen/angel_scene.py (GPT-Schluesselbilder, "Blink"-Ablauf mit drei Blitzen).
     private const int AngelVariants = 4;
-    private const int AngelSceneFrames = 48;       // 26.10. nachts: wieder die ersten Szenen (User: "wirklich alle einfach zurueck")
-    private static readonly int[] AngelSceneFlashes = { 13, 25, 37 };
-    private const float AngelSceneHold = 0.4f;
     private static readonly List<(Vector2 Pos, int Variant)> AngelVariantAt = new();
 
     /// <summary>Kill-Szene des Engels, der dem Opfer am naechsten steht (aktuelle Position, die Engel wandern).</summary>
@@ -140,6 +140,8 @@ internal sealed partial class HollowmereWorld
         foreach (var s in _slots)
             foreach (var (pos, variant) in AngelVariantAt) if ((pos - s.Home).sqrMagnitude < 0.01f) { s.Variant = variant; break; }
         FixSharedPoseSprites();
+        AngelBlendReset();
+        VortexLoad();
         if (_slots.Count > 0)
             HalloweenPlugin.Logger.LogInfo($"{LogPrefix} weeping angels: {_slots.Count} (attack {(AngelAttackOn ? "on" : "off")})");
     }
@@ -185,7 +187,7 @@ internal sealed partial class HollowmereWorld
             return;
         }
         _angelMeeting = false;
-        if (now < _nextAngelTick) return;
+        if (now < _nextAngelTick || _rewinding || _heldReporter != byte.MaxValue) return;   // nobody is hunted during a rewind
         _nextAngelTick = now + AngelTickEvery;
         AngelAggroTick();
         if (AngelsAsleep || AngelMode != 0)
@@ -278,7 +280,7 @@ internal sealed partial class HollowmereWorld
     private static void SetPose(AngelSlot s, string pose)
     {
         s.Pose = pose;
-        foreach (var pv in s.Props) Show(pv, pose);
+        AngelBlendStart(s);
     }
 
     private static string PoseFor(float aggro) => aggro >= AngelStepAt ? "step" : aggro >= AngelStareAt ? "turn" : null;
@@ -492,7 +494,7 @@ internal sealed partial class HollowmereWorld
             if (!lp.Alive() || lp.PlayerId != pid) return;
             int color = lp.Info().Alive() ? lp.Info().DefaultOutfit.ColorId : 0;
             string scene = AngelSceneFor(lp.TruePos());
-            if (!HalloweenCostumes.PlayStandaloneScene(scene, AngelSceneFrames, AngelSceneFlashes, AngelSceneHold, color))
+            if (!HalloweenCostumes.PlayNamedScene(scene, color))
                 HalloweenPlugin.Logger.LogInfo($"{LogPrefix} angel kill scene {scene} not delivered yet - no overlay");
         }
         catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} angel scene failed: {e.Message}"); }
