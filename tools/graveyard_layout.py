@@ -223,6 +223,13 @@ HITBOX = {("brunnen", ("circle", -8.0, 13.0, 0.78)): ("ellipse", -8.0, 12.75, 0.
     ('kanonenofen', ('circle', -5.65, -16.35, 0.3)): ('circle', -5.65, -16.1, 0.28),   # Kollisionspruefung 26.10. GY-11
 }
 
+# Hitbox-Pruefung 24.12.: zusaetzliche Glasflaechen entlang der Neuzeichnung. RH-1 Mauerring des Brunnens, RH-2 Wurzelfuss
+# des Rabenbaums (der lichtdichte Stamm bleibt)
+EXTRA_GLASS = [
+    ("poly", ((-7.2, 12.98), (-7.261, 13.095), (-7.434, 13.192), (-7.694, 13.257), (-8, 13.28), (-8.306, 13.257), (-8.566, 13.192), (-8.739, 13.095), (-8.8, 12.98), (-8.8, 12.68), (-8.773, 12.582), (-8.693, 12.49), (-8.566, 12.411), (-8.4, 12.351), (-8.207, 12.313), (-8, 12.3), (-7.793, 12.313), (-7.6, 12.351), (-7.434, 12.411), (-7.307, 12.49), (-7.227, 12.582), (-7.2, 12.68))),
+    ("poly", ((-10, 1.62), (-9.75, 1.48), (-9.1, 1.48), (-8.88, 1.62), (-9.1, 1.95), (-9.9, 1.95))),
+]
+
 
 def hit_shape(s, kind):
     if (kind, s) in HITBOX:

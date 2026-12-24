@@ -60,8 +60,9 @@ internal sealed partial class HollowmereWorld
         public bool Movable;                    // Friedhofsengel springen, die Brunnenfigur nicht (HollowmereWorld.AngelMove.cs)
         public int Variant = 1;                 // a1..a4 (Kill-Szene)
         public float NextJump;
-        public BoxCollider2D Collider;          // wandert mit (statt des Glass-Kolliders von Atlas)
+        public Collider2D Collider;             // wandert mit (statt des Glass-Kolliders von Atlas)
         public Vector2 ColliderSize, ColliderOffset;
+        public UnityEngine.Vector2[] ColliderPoints;        // shape of the pedestal relative to Pos (round pedestals), null = box
         public bool Blend;                      // drawn in-between pictures are there (HollowmereWorld.AngelBlend.cs)
         public int ChainAt;                     // picture shown now: place in AngelChain
         public float ChainNext, ChainSecs;      // time of the next picture, seconds per picture

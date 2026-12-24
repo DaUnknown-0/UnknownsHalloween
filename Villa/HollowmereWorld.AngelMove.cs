@@ -123,10 +123,16 @@ internal sealed partial class HollowmereWorld
             {
                 if (!s.Movable) continue;
                 Bounds? box = null;
+                s.ColliderPoints = null;
                 foreach (var c in Physics2D.OverlapPointAll(s.Pos + new Vector2(0f, 0.12f), 1 << 12))
                 {
                     if (c == null || c.transform.parent == null || c.transform.parent.name != "Atlas_Glass") continue;
-                    box = c.bounds;
+                    // Liegen zwei Formen uebereinander (Live-Korrektur), zaehlt die groessere
+                    if (!box.HasValue || Area(c.bounds) > Area(box.Value))
+                    {
+                        box = c.bounds;
+                        s.ColliderPoints = OutlineOf(c, s.Pos);
+                    }
                     c.enabled = false;
                     found++;
                 }
@@ -141,19 +147,44 @@ internal sealed partial class HollowmereWorld
                 var go = new GameObject("AngelCollider") { layer = 12 };
                 go.transform.SetParent(_root, true);
                 go.transform.position = new Vector3(s.Pos.x, s.Pos.y, 0f);
+                if (s.ColliderPoints != null)
+                {
+                    var pc = go.AddComponent<PolygonCollider2D>();
+                    pc.points = s.ColliderPoints;
+                    s.Collider = pc;
+                    continue;
+                }
                 var bc = go.AddComponent<BoxCollider2D>();
                 bc.size = s.ColliderSize;
                 bc.offset = s.ColliderOffset;
                 s.Collider = bc;
             }
             _moveReady = true;
-            HalloweenPlugin.Logger.LogInfo($"{LogPrefix} angel movement ready: grid {_gw}x{_gh}, {found} static collider(s) swapped");
+            HalloweenPlugin.Logger.LogInfo($"{LogPrefix} angel movement ready: grid {_gw}x{_gh}, {found} static collider(s) swapped, {_slots.FindAll(s => s.ColliderPoints != null).Count} round");
         }
         catch (Exception e)
         {
             _moveFailed = true;
             HalloweenPlugin.Logger.LogWarning($"{LogPrefix} angel movement unavailable: {e.Message}");
         }
+    }
+
+    private static float Area(Bounds b) => b.size.x * b.size.y;
+
+    /// <summary>Umriss eines runden Sockels (mehr als vier Ecken) relativ zum Engelplatz; null = Kasten.</summary>
+    private static UnityEngine.Vector2[] OutlineOf(Collider2D c, Vector2 origin)
+    {
+        var poly = c.TryCast<PolygonCollider2D>();
+        if (poly == null) return null;
+        var src = poly.points;
+        if (src == null || src.Length <= 4) return null;
+        var pts = new UnityEngine.Vector2[src.Length];
+        for (int i = 0; i < pts.Length; i++)
+        {
+            var w = poly.transform.TransformPoint(src[i] + poly.offset);
+            pts[i] = new UnityEngine.Vector2(w.x - origin.x, w.y - origin.y);
+        }
+        return pts;
     }
 
     private void BuildGrid()

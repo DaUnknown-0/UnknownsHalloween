@@ -853,6 +853,7 @@ def emit(v, walk_w, rooms_w, opens, tiles, props, consoles, labels, console_spri
     a(f"    public const float PropPixelsPerMeter = {PROP_PPM}f;")
     a("    public static readonly (string Kind, int Atlas, int X, int Y, int W, int H, float WorldX, float WorldY, float BaseY, float FootX0, float FootX1)[] Props =\n    {")
     for kind, page, x, y, ww, hh, pwx, pwy, base, fx0, fx1 in my_props:
+        base, fx0, fx1 = L.PROP_STAND.get(kind, (base, fx0, fx1))
         a(f"        (\"{kind}\", {page}, {x}, {y}, {ww}, {hh}, {pwx:.3f}f, {pwy:.3f}f, {base:.3f}f, {fx0:.3f}f, {fx1:.3f}f),")
     a("    };")
     a("    /// <summary>Prop-Index -> Welt-y, ab der das Bild ueber dem Sichtschatten liegt (Atlas AtlasMapDef.PropTops).</summary>")
@@ -1117,6 +1118,7 @@ def emit_upper(up, data, props, sprites):
     a("    };")
     a("    public static readonly (string Kind, int Atlas, int X, int Y, int W, int H, float WorldX, float WorldY, float BaseY, float FootX0, float FootX1)[] Props =\n    {")
     for kind, page, x, y, ww, hh, pwx, pwy, base, fx0, fx1 in my_props:
+        base, fx0, fx1 = L.PROP_STAND.get(kind, (base, fx0, fx1))
         a(f"        (\"{kind}\", {page}, {x}, {y}, {ww}, {hh}, {pwx:.3f}f, {pwy:.3f}f, {base:.3f}f, {fx0:.3f}f, {fx1:.3f}f),")
     a("    };")
     a("    /// <summary>Index in Props -> Welt-y, ab der das Bild ueber dem Sichtschatten liegt (beim Zusammenfuegen verschoben).</summary>")

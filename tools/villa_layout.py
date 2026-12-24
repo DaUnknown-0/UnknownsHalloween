@@ -316,6 +316,7 @@ GLASS = [
     (("circle", 43.0, 34.5, 0.25), "kandelaber", L),
     (("rect", 44.9, 30.9, 46.9, 31.6), "sarg", L),                   # 28.10. abends 0,3 m nach links
     (("rect", 44.9, 33.4, 46.9, 34.1), "sarg", L),
+    (("rect", 2.0, 35.12, 3.25, 35.4), "unsichtbar", L),             # 24.12. HL-8: Deichsel und Schlaeuche des Aggregats
 ]
 
 
@@ -466,8 +467,12 @@ DECOR = [
 # Kollision abweichend vom Zeichen-Rechteck (User 24.10.: "Hitbox anpassen"): (Art, Form) -> Kollisionsform. Das Sprite
 # wird weiter aus der Form in OPAQUE/GLASS gezeichnet, gesperrt ist nur die Fussflaeche.
 HITBOX = {
+    # 24.12. HL-12: zwei Engel stehen auf einem runden Sockel, die Sperre ist ein Oval und wandert mit (AngelMove)
+    ("weeping_angel", ("rect", 45.05, 16.25, 45.75, 16.70)): ("ellipse", 45.4, 16.42, 0.48, 0.3),
+    ("weeping_angel", ("rect", 42.55, 20.25, 43.25, 20.70)): ("ellipse", 42.9, 20.42, 0.48, 0.3),
+    ("freitreppe", ("rect", 15.0, 8.2, 19.0, 10.4)): ("rect", 15.35, 8.2, 18.65, 10.3),   # 24.12. HL-9: gezeichnete Breite
     ("teleskop", ("circle", 28.6, 6.0, 0.55)): ("circle", 28.6, 6.15, 0.3),          # nur das Stativ
-    ("aggregat", ("rect", 0.6, 33.6, 3.6, 35.4)): ("rect", 1.1, 34.3, 3.55, 35.4),    # Fussflaeche statt Dach
+    ("aggregat", ("rect", 0.6, 33.6, 3.6, 35.4)): ("rect", 1.1, 34.3, 3.55, 35.12),   # Fussflaeche statt Dach; 24.12. HL-8: ohne die leeren Ecken an der Deichsel
     ("brunnen", ("circle", 31.0, 31.0, 1.2)): ("ellipse", 31.0, 31.05, 1.2, 0.75),   # Becken ist oval
     ("laterne", ("circle", 10.4, 8.6, 0.2)): ("circle", 10.4, 8.65, 0.12),
     ("baer", ("rect", 32.6, 11.0, 33.7, 12.6)): ("rect", 32.6, 12.0, 33.7, 12.6),     # 25.10.: nur der Sockel (Figur von vorn)
@@ -553,6 +558,11 @@ HITBOX = {
     # 05.11. (Feedback 29.10. "hitbox of camper is far too big"): nur die Karosserie unten mit den Raedern, wie beim Jeep
     ("van", ("rect", 12.6, 24.6, 15.4, 26.3)): ("rect", 12.75, 25.35, 15.25, 26.3),
 }
+
+# 24.12.: Standlinie und Fussbreite der Freitreppe passend zur Sperre (gen_villa, Welt: baseY, footX0, footX1); mit begehbarer
+# Treppe gilt weiter UPPER_SORT_BASE
+# HL-11: die zwei Gemaelde haengen am Wandstueck noerdlich der Tueren (vorher in der Tueroeffnung), Figuren davor bleiben sichtbar
+PROP_STAND = {"freitreppe": (3.7, -1.65, 1.65), "portrait": (25.45, -4.8, -4.6), "gemaelde_hausherrin": (25.45, 4.6, 4.8)}
 
 
 def hit_shape(s, kind):
@@ -790,8 +800,8 @@ UPPER_GLASS += [
 ]
 UPPER_DECOR += [
     # Wandschmuck an den Seitenwaenden (Frontbild wie die Gemaelde der Galerie) und an den Nordwaenden
-    (("rect", 12.2, -8.3, 12.4, -7.5), "portrait"),                # Upper Landing, Westwand: der Hausherr (Blick-Mechanik)
-    (("rect", 21.6, -8.2, 21.8, -7.4), "gemaelde_hausherrin"),     # Upper Landing, Ostwand: die Hausherrin
+    (("rect", 12.2, -10.7, 12.4, -9.9), "portrait"),                # Upper Landing, Westwand: der Hausherr (Blick-Mechanik)
+    (("rect", 21.6, -10.15, 21.8, -9.35), "gemaelde_hausherrin"),     # Upper Landing, Ostwand: die Hausherrin
     (("rect", 21.6, -11.6, 21.8, -11.0), "wandleuchter"),          # Upper Landing, Ostwand
     (("rect", 22.2, -7.8, 22.4, -7.2), "wandleuchter"),            # Master Bedroom, Westwand
     (("rect", 31.6, -11.0, 31.8, -10.2), "bilder_gruppe"),         # Master Bedroom, Ostwand
