@@ -1790,7 +1790,7 @@ namespace UnknownsHalloween {
         // scene (the summoning scenes: 120 frames at 1280 x 800, 2026-11-26) would hold far over a gigabyte that way, so
         // past a budget everything no layer shows right now goes. A picture that is needed again later decodes once more
         // from its PNG (KillFramePrefetch keeps the file bytes), which only the rare repeat pays for.
-        private const int KeepPictures = 40;
+        private const int KeepPictures = 12;
         private static readonly List<KillFramePrefetch.Picture> evict = new();
 
         private static void EvictUnshown() {
