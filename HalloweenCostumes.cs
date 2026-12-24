@@ -77,7 +77,7 @@ namespace UnknownsHalloween {
             public bool HasLegs;        // walk loop has painted legs -> hide the back layer while running
             public Sprite[] Idle, Walk;
             public bool HasAccent;      // highlight masks (hw_<Key>_acc_N) that are tinted in the wearer's colour
-            public Sprite[] IdleAcc, WalkAcc;
+            public Sprite[] IdleAcc, WalkAcc, ClimbAcc;
             public bool FramesTried, MoveFramesTried;
             public KillScene[] Alt;     // further cutscenes of this costume; one of all is picked at random
             public bool HidesBody;      // the image IS the figure: body, skin and visor cosmetic are hidden (HalloweenCorpse.BodylessHats)
@@ -478,7 +478,7 @@ namespace UnknownsHalloween {
         // the next kill reads them through HalloweenAssets again.
         private static void ReloadCostume(Costume c) {
             c.FramesTried = c.MoveFramesTried = false;
-            c.Idle = c.Walk = c.IdleAcc = c.WalkAcc = c.Body = c.BodyAcc = null;
+            c.Idle = c.Walk = c.IdleAcc = c.WalkAcc = c.ClimbAcc = c.Body = c.BodyAcc = null;
             mainScene.Remove(c);
             try {
                 string dir = hatsDir?.Invoke(null, null) as string;
@@ -520,7 +520,7 @@ namespace UnknownsHalloween {
                 if (c.HidesBody) HalloweenCorpse.BodylessHats.Add(c.Name); else HalloweenCorpse.BodylessHats.Remove(c.Name);
                 // accent masks and walk frames depend on these flags: load them again
                 c.FramesTried = c.MoveFramesTried = false;
-                c.Idle = c.Walk = c.IdleAcc = c.WalkAcc = c.Body = c.BodyAcc = null;
+                c.Idle = c.Walk = c.IdleAcc = c.WalkAcc = c.ClimbAcc = c.Body = c.BodyAcc = null;
             }
             if (tweaks.Count > 0 || tweakBase.Count > 0) HalloweenPlugin.Logger?.LogInfo($"[Halloween] {tweaks.Count} costume tweak(s) applied.");
         }
@@ -719,6 +719,11 @@ namespace UnknownsHalloween {
         private static void EnsureMoveFrames(Costume c) {
             if (c.MoveFramesTried || c.Idle == null) return;
             c.MoveFramesTried = true;
+            // the wearer's colour on the ladder picture (2026-12-24: every costume was grey while climbing)
+            if (c.HasAccent && HalloweenAssets.Exists(Res + $"hw_{c.Key}_climb_acc.png")) {
+                c.ClimbAcc = new Sprite[1];
+                HatFrameLoader.Want(c.ClimbAcc, 1, _ => Res + $"hw_{c.Key}_climb_acc.png", 3);
+            }
             int walkCount = WalkFrames;
             if (c.StillWalk) {
                 // own loop: as many frames as the resources hold (up to 96)
@@ -983,7 +988,7 @@ namespace UnknownsHalloween {
                     HalloweenPlugin.Logger?.LogError($"[Halloween] hat animation failed (logged once): {ex}");
                 }
             }
-            // Any other hat, the ladder and corpse poses, a hidden front layer: no highlights.
+            // Any other hat, the corpse pose, a hidden front layer: no highlights.
             if (!accentShown) {
                 try { HideAccent(w); } catch { plain = false; }
             }
@@ -1019,7 +1024,13 @@ namespace UnknownsHalloween {
             if (!front.Alive() || !front.IsEnabled() || !front.HasSprite()) return false;
             // Ladder / corpse pose: SetClimbAnim and SetFloorAnim switch the back layer off and put
             // their own image on the front layer. Never write over that.
-            if (!back.Alive() || !back.IsEnabled()) return false;
+            if (!back.Alive() || !back.IsEnabled()) {
+                if (c.ClimbAcc == null || !c.ClimbAcc[0].Alive()) return false;
+                var climber = OwnerOf(w);
+                if (!climber.Alive() || !climber.onLadder) return false;      // corpse pose: no ladder mask
+                ShowAccent(w, c.ClimbAcc[0]);
+                return true;
+            }
 
             EnsureFrames(c);
             if (c.Idle == null) return false;

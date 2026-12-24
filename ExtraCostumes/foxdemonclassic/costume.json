@@ -1,0 +1,10 @@
+{
+ "name": "Halloween Fox Demon Classic",
+ "hidesBody": true,
+ "hasAccent": true,
+ "stillWalk": true,
+ "walkFps": 12,
+ "idleFps": 6,
+ "variantGroup": "Halloween Fox",
+ "variantLabel": "Classic"
+}
