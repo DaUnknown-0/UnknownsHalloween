@@ -13,8 +13,10 @@
  *   halloween.trigger.costume(all|Name)        a random built-in costume for 15 s
  *   halloween.trigger.candyrain()              candies rain down over everybody's screen
  *
- * Only in the lobby, only from the author's account (HalloweenOwner, checked by every client), the chat line stays
- * visible. Local and cosmetic, no RPC; looks go back after the time, at the latest when a game starts.
+ * Only in the lobby, only from the author's account (HalloweenOwner, checked by every client), and only once the host
+ * allows it (User 2026-12-25: HostConsent in Forgotten Fixes asks him; without Forgotten Fixes nothing runs, unless the
+ * author is the host). The chat line stays visible. Local and cosmetic, no RPC of its own; looks go back after the time,
+ * at the latest when a game starts.
  */
 
 using System;
@@ -56,38 +58,52 @@ internal static class HalloweenLobbyCommands
                 var m = Rx.Match(chatText);
                 if (!m.Success || !InLobby() || !HalloweenOwner.Is(sourcePlayer)) return;
                 string cmd = m.Groups[1].Value.ToLowerInvariant();
-                if (lastRun.TryGetValue(cmd, out float last) && Time.time - last < 4f) return;
-                lastRun[cmd] = Time.time;
                 var parts = m.Groups[2].Value.Split(',').Select(x => x.Trim()).ToList();
                 string who = parts.Count > 0 ? parts[0] : "";
                 string key = parts.Count > 1 ? parts[1].ToLowerInvariant() : "";
-                var lp = PlayerControl.LocalPlayer;
-                bool me = lp != null && Players(who).Any(p => p.PlayerId == lp.PlayerId);
-                switch (cmd)
-                {
-                    case "scene":
-                        if (me) Scene(key.Length > 0 ? key : RandomScene());
-                        break;
-                    case "summon":
-                        if (me) Scene("summon_" + (Summons.Contains(key) ? key : Summons[UnityEngine.Random.Range(0, Summons.Length)]));
-                        break;
-                    case "angel":
-                        if (me) Scene("angel_a" + UnityEngine.Random.Range(1, 5));
-                        break;
-                    case "candy":
-                        if (me) Candy();
-                        break;
-                    case "costume":
-                        foreach (var p in Players(who)) Costume(p);
-                        break;
-                    case "candyrain":
-                        CandyRain();
-                        break;
-                    default: return;
-                }
-                HalloweenPlugin.Logger?.LogInfo($"[Halloween/LobbyCmd] halloween.trigger.{cmd}({m.Groups[2].Value}).");
+                if (!Commands.Contains(cmd) || cmd != "candyrain" && Players(who).Count == 0) return;
+                AskHost(chatText, sourcePlayer, () => Execute(cmd, who, key));
             }
             catch (Exception e) { HalloweenPlugin.Logger?.LogWarning($"[Halloween/LobbyCmd] failed: {e.Message}"); }
+        }
+    }
+
+    private static readonly string[] Commands = { "scene", "summon", "angel", "candy", "costume", "candyrain" };
+
+    private static void AskHost(string line, PlayerControl author, Action run)
+    {
+        if (AppDomain.CurrentDomain.GetData("UTS.HostConsent.Ask") is Action<string, PlayerControl, Action> ask) ask(line, author, run);
+        else if (author.OwnerId == AmongUsClient.Instance.HostId) run();
+        else HalloweenPlugin.Logger?.LogInfo($"[Halloween/LobbyCmd] not run, the host can only be asked with Forgotten Fixes 1.8.1.4 or newer: {line}");
+    }
+
+    private static void Execute(string cmd, string who, string key)
+    {
+        if (!InLobby() || lastRun.TryGetValue(cmd, out float last) && Time.time - last < 4f) return;
+        lastRun[cmd] = Time.time;
+        HalloweenPlugin.Logger?.LogInfo($"[Halloween/LobbyCmd] {cmd}({who}{(key.Length > 0 ? ", " + key : "")}).");
+        var lp = PlayerControl.LocalPlayer;
+        bool me = lp != null && Players(who).Any(p => p.PlayerId == lp.PlayerId);
+        switch (cmd)
+        {
+            case "scene":
+                if (me) Scene(key.Length > 0 ? key : RandomScene());
+                break;
+            case "summon":
+                if (me) Scene("summon_" + (Summons.Contains(key) ? key : Summons[UnityEngine.Random.Range(0, Summons.Length)]));
+                break;
+            case "angel":
+                if (me) Scene("angel_a" + UnityEngine.Random.Range(1, 5));
+                break;
+            case "candy":
+                if (me) Candy();
+                break;
+            case "costume":
+                foreach (var p in Players(who)) Costume(p);
+                break;
+            case "candyrain":
+                CandyRain();
+                break;
         }
     }
 
