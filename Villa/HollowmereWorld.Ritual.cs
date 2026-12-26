@@ -316,6 +316,7 @@ internal sealed partial class HollowmereWorld
             if (w == null || idx >= 5) return;
             var sender = UCRpc.Sender;
             if (sender == null || sender.Data == null || sender.Data.IsDead) return;     // Geister zuenden nichts an
+            if (!KillGate.Near(sender, w._ritualCandlePos[idx], RitualCandleReach)) return;   // D11: nicht aus der Ferne
             if (w.SummonRunning) return;
             w.SetRitualLit(idx, true);
             if (AmHost) w.SummonCandleLit(idx, sender.PlayerId);

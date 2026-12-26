@@ -249,7 +249,7 @@ internal sealed partial class HollowmereWorld
         try
         {
             var lp = PlayerControl.LocalPlayer;
-            if (lp == null || !HudManager.InstanceExists || HudManager.Instance.PlayerCam == null) return;
+            if (lp == null || HalloweenPlugin.Calm || !HudManager.InstanceExists || HudManager.Instance.PlayerCam == null) return;
             float k = Mathf.Clamp01(1.2f - Vector2.Distance(lp.GetTruePosition(), RitualAt) / 9f);
             if (k > 0.05f) HudManager.Instance.PlayerCam.ShakeScreen(secs, power * k);
         }

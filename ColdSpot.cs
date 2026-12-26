@@ -258,6 +258,12 @@ namespace UnknownsHalloween {
             var pos = new Vector2(r.ReadSingle(), r.ReadSingle());
             if (float.IsNaN(pos.x + pos.y) || float.IsInfinity(pos.x + pos.y)) return;
             if (!Enabled()) return;
+            // only a ghost's own spot (D11, 2026-12-26); no distance check, ghosts move fast
+            var from = UnknownsCollection.UCRpc.Sender;
+            if (from == null || from.PlayerId != owner || !IsGhost(from)) {
+                HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} spot of {owner} from {from?.Data?.PlayerName ?? "?"} ignored.");
+                return;
+            }
             ApplyPlace(owner, slot, pos);
         }
 

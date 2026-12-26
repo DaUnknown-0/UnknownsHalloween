@@ -9,6 +9,8 @@
 // gesperrt (Option 1959, Standard 30 s). Die Tuer geht beim Rein- und Rausgehen kurz auf, sobald das Bild dafuer da ist
 // (Resources/hw2026/villa_extra/dixi_open.png, gleiche Kamera und Standlinie wie das Kartenbild).
 // RPC Modul 236 Sub 40 [spieler][drin] (jeder -> alle, nur fuer sich selbst; der Absender wird geprueft).
+// 26.12. (D09): kein Rechner glaubt der Meldung mehr blind. Option an, Person am Dixi (nach dem Snap, der vor der Meldung ankommt),
+// Sperrzeit vorbei; danach zaehlt jeder selbst mit und wirft nach Zeitlimit + 2 s, beim Weglaufen und im Meeting hinaus.
 
 using System;
 using System.Collections.Generic;
@@ -30,7 +32,12 @@ internal sealed partial class HollowmereWorld
     public static CustomOption DixiHide, DixiTime, DixiCooldown;
     private const byte SubDixi = 40;
     private const float DixiReach = 0.9f, DoorOpenFor = 0.55f;
+    // Empfang: so weit darf eine versteckte Person vom Dixi weg sein; Nachsicht fuer Laufzeit und Schwankung im Netz
+    private const float DixiHoldRange = 2.5f, DixiLimitGrace = 2f, DixiWaitGrace = 4f;
     private static readonly HashSet<byte> Hiders = new();
+    // andere Personen: seit wann drin, wann zuletzt heraus (eigene Uhr des Empfaengers)
+    private static readonly Dictionary<byte, float> HiderSince = new(), HiderLeft = new();
+    private static readonly List<byte> HiderKick = new();
     private Vector2 _dixiSpot;
     private bool _dixiKnown, _inDixi;
     private float _dixiEnteredAt, _dixiReadyAt, _doorClosesAt;
@@ -70,6 +77,8 @@ internal sealed partial class HollowmereWorld
         }
         catch { }
         Hiders.Clear();
+        HiderSince.Clear();
+        HiderLeft.Clear();
         _inDixi = false;
         _dixiKnown = false;
         _dixiReadyAt = 0f;
@@ -96,9 +105,19 @@ internal sealed partial class HollowmereWorld
             foreach (var p in Engine.Everyone)
             {
                 if (!p.Alive() || !Hiders.Contains(p.PlayerId)) continue;
-                if (p != PlayerControl.LocalPlayer && p.Visible) p.Visible = false;
+                if (p != PlayerControl.LocalPlayer)
+                {
+                    string why = HiderOverstay(p);
+                    if (why != null) { HiderKick.Add(p.PlayerId); HalloweenPlugin.Logger.LogInfo($"{LogPrefix} dixi: player {p.PlayerId} out ({why})"); continue; }
+                    if (p.Visible) p.Visible = false;
+                }
                 SetPetShown(p, false);
             }
+        if (HiderKick.Count > 0)
+        {
+            foreach (byte pid in HiderKick) RemoteOut(pid, Helpers.playerById(pid));
+            HiderKick.Clear();
+        }
         if (_doorClosesAt > 0f && Time.time >= _doorClosesAt) { _doorClosesAt = 0f; SetDoor(false); }
         var lp = PlayerControl.LocalPlayer;
         if (!lp.Alive() || !lp.Info().Alive()) return;
@@ -108,6 +127,8 @@ internal sealed partial class HollowmereWorld
             if (meeting || lp.Info().IsDead) { LeaveDixi(); return; }
             float limit = DixiLimit, left = limit - (Time.time - _dixiEnteredAt);
             if (limit > 0f && left <= 0f) { LeaveDixi(); return; }
+            // weggezogen (Sog, Teleport, Schalter der Lobby): die anderen werfen einen dann auch hinaus
+            if (!DixiOn || Time.time - _dixiEnteredAt > 1f && Vector2.Distance(lp.TruePos(), _dixiSpot) > DixiHoldRange) { LeaveDixi(); return; }
             if (lp.moveable) lp.moveable = false;
             StopBody(lp);
             AtlasMaps.OfferUse(limit > 0f ? $"LEAVE {Mathf.CeilToInt(left)}" : "LEAVE", "task_villa_btn_secret.png", LeaveDixi, always: true);
@@ -255,15 +276,59 @@ internal sealed partial class HollowmereWorld
         bool inside = reader.ReadBoolean();
         var sender = UCRpc.Sender;
         if (sender == null || sender.PlayerId != pid) return true;           // nur fuer sich selbst
-        if (inside) Hiders.Add(pid);
-        else
+        if (inside)
         {
-            Hiders.Remove(pid);
-            SetPetShown(sender, true);
-            var lp = PlayerControl.LocalPlayer;
-            if (sender.Data != null && (!sender.Data.IsDead || (lp != null && lp.Data != null && lp.Data.IsDead))) sender.Visible = true;
+            string no = DixiRefusal(sender);
+            if (no != null)
+            {
+                HalloweenPlugin.Logger.LogWarning($"{LogPrefix} dixi: hiding of player {pid} not accepted ({no})");
+                return true;
+            }
+            if (!Hiders.Add(pid)) return true;
+            HiderSince[pid] = Time.time;
         }
+        else if (!RemoteOut(pid, sender)) return true;                       // war hier nicht (mehr) drin
         RemoteDoor();
+        return true;
+    }
+
+    /// <summary>Warum die Meldung "ich bin drin" nicht gilt, null = in Ordnung.</summary>
+    private static string DixiRefusal(PlayerControl p)
+    {
+        var w = _current;
+        if (w == null || !w._dixiKnown) return "no toilet here";
+        if (!DixiOn) return "option off";
+        if (p.Data == null || p.Data.IsDead) return "dead";
+        if (MeetingHud.Instance.Alive() || ExileController.Instance.Alive()) return "meeting";
+        // der Snap auf den Platz vor der Tuer kommt vor der Meldung an (beides zuverlaessig und in Reihenfolge)
+        float d = Vector2.Distance(p.GetTruePosition(), w._dixiSpot);
+        if (d > DixiHoldRange) return $"{d:0.0} units away";
+        if (HiderLeft.TryGetValue(p.PlayerId, out float left) && Time.time - left < DixiWait - DixiWaitGrace) return "cooldown";
+        return null;
+    }
+
+    /// <summary>Warum eine fremde versteckte Person hier nicht laenger als versteckt gilt, null = bleibt drin.</summary>
+    private string HiderOverstay(PlayerControl p)
+    {
+        if (!DixiOn) return "option off";
+        if (p.Info().Alive() && p.Info().IsDead) return "dead";
+        if (MeetingHud.Instance.Alive()) return "meeting";
+        float t = HiderSince.TryGetValue(p.PlayerId, out float since) ? Time.time - since : 0f, limit = DixiLimit;
+        if (limit > 0f && t > limit + DixiLimitGrace) return "time is up";
+        if (_dixiKnown && t > 1f && Vector2.Distance(p.TruePos(), _dixiSpot) > DixiHoldRange) return "walked away";
+        return null;
+    }
+
+    /// <summary>Fremde Person ist wieder draussen (Meldung oder Rauswurf). False, wenn sie hier gar nicht drin war.</summary>
+    private static bool RemoteOut(byte pid, PlayerControl p)
+    {
+        HiderSince.Remove(pid);
+        if (!Hiders.Remove(pid)) return false;
+        HiderLeft[pid] = Time.time;
+        if (p == null) return true;
+        SetPetShown(p, true);
+        var lp = PlayerControl.LocalPlayer;
+        if (p.Data != null && (!p.Data.IsDead || (lp != null && lp.Data != null && lp.Data.IsDead))) p.Visible = true;
         return true;
     }
 

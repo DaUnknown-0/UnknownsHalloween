@@ -13,7 +13,7 @@
  *   - At most once per victim and game, at least 30 s between two scares, never in a meeting, an intro, a task
  *     window, a vent or the first 10 s of a round, and never while the killer is dead.
  *   - Looks only: no slowdown, no vision change, nobody else gets any information.
- *   - "Reduce Flashes" (HalloweenPlugin.Calm): no shake and a dark flash instead of the red one.
+ *   - "Reduce Flashes and Shaking" (HalloweenPlugin.Calm): no shake and a dark flash instead of the red one.
  *
  * Options 2074-2076 (General, see ID-Registry.md), default off.
  */
@@ -147,6 +147,7 @@ namespace UnknownsHalloween {
                 var sr = go.AddComponent<SpriteRenderer>();
                 sr.SetSprite(sprite);
                 sr.sortingOrder = 5000;
+                StreamPrivate.Hide(go);                              // it would name the killer to the audience
                 scare = new Scare { Go = go, Sr = sr, Spot = k.Spot, Body = Color.Lerp(k.Body, Color.white, 0.45f), Started = Time.time };
                 DiagScares++;
                 HwMechanics.Log($"haunt: ghost of {k.Victim} rises.");
@@ -193,7 +194,7 @@ namespace UnknownsHalloween {
             if (!HalloweenPlugin.Calm) {
                 try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam.Alive()) HudManager.Instance.PlayerCam.ShakeScreen(0.5f, 0.6f); } catch { }
             }
-            if (SoundOn()) TreatFx.Play(Wail(), 0.9f, 0f);
+            if (SoundOn() && !StreamPrivate.MuteSound) TreatFx.Play(Wail(), 0.9f, 0f);
         }
 
         private static void OnPeak() {

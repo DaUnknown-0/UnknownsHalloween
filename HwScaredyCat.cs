@@ -181,7 +181,10 @@ namespace UnknownsHalloween {
                 if (!db.IsInScene()) return false;
                 if (db.bodyRenderers == null || db.bodyRenderers.Length == 0) return true;
                 foreach (var r in db.bodyRenderers) if (r.Alive() && r.IsEnabled() && r.Tint().a > 0.2f) return true;
-                return false;
+                // Unknown's Cold Case turns bodies into snowmen (WinterSnowmen): the body's own pictures are off, the snowman
+                // hangs below it and is still a body to see. Asked only for a body that would count as hidden.
+                var snowman = db.transform.Find("ColdCase_Snowman");
+                return snowman.Alive() && snowman.gameObject.activeInHierarchy;
             } catch { return true; }
         }
 

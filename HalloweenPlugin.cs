@@ -40,37 +40,18 @@ public class HalloweenPlugin : BasePlugin
 {
     public const string PluginGuid = "com.daunknown.unknownshalloween";
     public const string PluginName = "Unknown's Halloween";
-    public const string PluginVersion = "1.2.1.13";
+    public const string PluginVersion = "1.3.0";
     public static readonly System.Version Version = System.Version.Parse(PluginVersion);
     private const string AtlasGuid = "com.daunknown0.atlas";
 
     public static ManualLogSource Logger { get; private set; }
     public static ConfigEntry<bool> CfgEnabled;
     // Accessibility (2026-10-26, user): local switch, damps every screen flash of this mod (kill-scene band, Omens thunder,
-    // candy shield flash, fake alarm, Sole Survivor start flash) for players sensitive to flashing light.
+    // candy shield flash, fake alarm, Sole Survivor start flash) for players sensitive to flashing light. Since 2026-12-26 one
+    // switch for all mods, also against shaking and tilting (CalmEffects.cs); this config key stays.
     public static ConfigEntry<bool> ReduceFlashes;
-    /// <summary>true = flashes damped (local "Reduce Flashes" switch).</summary>
-    internal static bool Calm => ReduceFlashes != null && ReduceFlashes.Value;
-
-    // Same AppDomain contract as the angel blink switch: UC shows it on its settings page.
-    private static void RegisterFlashToggle()
-    {
-        try
-        {
-            var domain = System.AppDomain.CurrentDomain;
-            lock (domain)
-            {
-                if (domain.GetData("Unknowns.Options.Toggles") is not System.Collections.Generic.List<object> list)
-                {
-                    list = new System.Collections.Generic.List<object>();
-                    domain.SetData("Unknowns.Options.Toggles", list);
-                }
-                list.Add(new object[] { (System.Func<string>)(() => "Reduce Flashes"), (System.Func<bool>)(() => Calm),
-                                        (System.Action<bool>)(v => { if (ReduceFlashes != null) ReduceFlashes.Value = v; }) });
-            }
-        }
-        catch (System.Exception e) { Logger?.LogWarning($"[Halloween] flash toggle not registered: {e.Message}"); }
-    }
+    /// <summary>true = flashes damped, no shaking (the shared switch "Reduce Flashes and Shaking").</summary>
+    internal static bool Calm => CalmEffects.On;
 
     public override void Load()
     {
@@ -80,8 +61,8 @@ public class HalloweenPlugin : BasePlugin
             "Show the eyelid blink on your screen when the Weeping Angels make you blink. Off = no visual effect; you still blink (the host decides it).");
         HollowmereWorld.RegisterBlinkToggle();
         ReduceFlashes = Config.Bind("Accessibility", "ReduceFlashes", false,
-            "Damp all screen flashes of Unknown's Halloween (kill-scene band, thunder, shield and alarm flashes) on your screen. Only affects you.");
-        RegisterFlashToggle();
+            "Damp all screen flashes and switch camera shaking off (kill-scene band, thunder, shield and alarm flashes, eject scenes). One switch for all of these mods. Only affects you.");
+        CalmEffects.Register(ReduceFlashes);
         HwGuessSpell.LocalSwitch = Config.Bind("Sounds", "GuesserSpellSound", true,
             "Play \"Avada Kedavra ... Kurwa!\" at every Guesser shot (contains a swear word). The host can switch it off for everyone (option 2102).");
 
@@ -132,6 +113,8 @@ public class HalloweenPlugin : BasePlugin
         var optionsBefore = HostOptionGate.Snapshot();
         new Harmony(PluginGuid).PatchAll();
         HwDeathCause.Register();
+        HwRoleLoss.Register();
+        HalloweenHandshake.RegisterPause(Config);
 
         // Hollowmere Manor needs Unknown's Atlas; without it the map simply does not exist.
         bool atlas = false;

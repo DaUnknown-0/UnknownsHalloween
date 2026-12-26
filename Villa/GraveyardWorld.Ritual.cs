@@ -326,6 +326,7 @@ internal sealed partial class GraveyardWorld
             if (w == null || idx >= 5) return;
             var sender = UCRpc.Sender;
             if (sender == null || sender.Data == null || sender.Data.IsDead) return;     // Geister zuenden nichts an
+            if (!KillGate.Near(sender, w._candlePos[idx], CandleReach)) return;           // D11: nicht aus der Ferne
             w.SetLit(idx, true);
             w.HostCheckAllLit();
         }
@@ -358,7 +359,8 @@ internal sealed partial class GraveyardWorld
     internal static void LoadArt()
     {
         if (_artTried) return;
-        _artTried = true;
+        // solange das Paket noch laedt, gelten die gezeichneten Ersatzbilder nur fuer diese Runde (D08)
+        _artTried = !HalloweenAssets.Pending(EggRes + "egg_candle_off.png");
         _candleOff = Art("egg_candle_off.png", true) ?? PaintCandle(false, 0);
         _candleOn = Frames("egg_candle_on_", 4, true);
         if (_candleOn.Length == 0) _candleOn = new[] { PaintCandle(true, 0), PaintCandle(true, 1) };

@@ -209,7 +209,11 @@ namespace UnknownsHalloween {
             active = banshee != null;
             bansheeId = active ? id : byte.MaxValue;
             screamsLeft = Mathf.RoundToInt(Screams?.getFloat() ?? 2f);
-            if (!active) return;
+            if (!active) {                              // role lost (HwRoleLoss): a running scream ends with it
+                screamsLeft = 0;
+                BansheeReveal.Stop();
+                return;
+            }
             UCPromotion.Claim(id);
             if (IsLocalBanshee() && screamButton != null) { screamButton.MaxTimer = Cooldown?.getFloat() ?? 30f; screamButton.Timer = 10f; }
             HalloweenPlugin.Logger?.LogInfo($"[Banshee] The Banshee is {banshee.Data?.PlayerName}.");

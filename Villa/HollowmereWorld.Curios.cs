@@ -127,8 +127,12 @@ internal sealed partial class HollowmereWorld
         float[] wdata = null; int wrate = 22050;
         if (whisper != null)
         {
-            wdata = new float[whisper.samples * whisper.channels];
-            whisper.GetData(wdata, 0);
+            // wie beim Funkmikrofon: ein float[] fuellt unter Il2Cpp nur eine Kopie, die Stimme blieb stumm (D04)
+            var buf = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<float>(whisper.samples * whisper.channels);
+            whisper.GetData(buf, 0);
+            wdata = new float[buf.Length];
+            for (int i = 0; i < wdata.Length; i++) wdata[i] = buf[i];
+            if (whisper.channels > 1) wdata = Mono(wdata, whisper.channels);
             wrate = whisper.frequency;
         }
         var rnd = new System.Random(77 + v);
@@ -145,7 +149,9 @@ internal sealed partial class HollowmereWorld
             float n = (float)(rnd.NextDouble() * 2 - 1);
             lp += (n - lp) * 0.35f;                                         // Rauschen, leicht gedaempft
             float tuning = 0.5f + 0.5f * Mathf.Sin(2 * Mathf.PI * 0.4f * t);
-            float s = lp * 0.22f * (0.5f + 0.5f * tuning);
+            // das Rauschen macht der Stimme Platz, sie laege sonst kaum darueber (gerechnet 0,07 gegen bis zu 0,06 Effektivwert)
+            bool voice = wdata != null && t >= wStart && t < wStart + wLen;
+            float s = lp * (voice ? 0.1f : 0.22f) * (0.5f + 0.5f * tuning);
             foreach (var (bs, bd) in beeps) if (t >= bs && t < bs + bd) s += 0.25f * Mathf.Sin(2 * Mathf.PI * 760f * t);
             if (wdata != null && t >= wStart)
             {

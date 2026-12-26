@@ -236,9 +236,16 @@ namespace UnknownsHalloween {
                 var pos = new Vector2(r.ReadSingle(), r.ReadSingle());
                 if (float.IsNaN(pos.x) || float.IsNaN(pos.y) || float.IsInfinity(pos.x) || float.IsInfinity(pos.y)) return;
                 if (!Enabled()) return;
+                // only an Impostor's own web, where he stands (D11, 2026-12-26)
+                var from = UnknownsCollection.UCRpc.Sender;
+                if (from == null || from.PlayerId != owner || !IsImpostor(from) || !KillGate.Near(from, pos, 1f)) {
+                    HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} web of {owner} from {from?.Data?.PlayerName ?? "?"} ignored.");
+                    return;
+                }
                 ApplyPlace(owner, slot, pos);
             } else if (sub == SubCaught) {
                 byte owner = r.ReadByte(), slot = r.ReadByte(), victim = r.ReadByte();
+                if (UnknownsCollection.UCRpc.Sender?.PlayerId != victim) return;      // everybody reports only himself
                 ApplyCaught(owner, slot, victim);
             }
         }

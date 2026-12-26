@@ -281,12 +281,23 @@ internal sealed partial class HollowmereWorld
             case Being.ShadowPact:
                 var caller = alive.FirstOrDefault(p => p.PlayerId == summoner && IsImpostor(p));
                 if (caller != null && PactClaimed.Add(summoner)) HostBless(2, new[] { caller });
-                else if (PlayerControl.LocalPlayer?.PlayerId == summoner) Toast("The pact can only be claimed once per game.");
+                else if (caller != null)
+                {
+                    // Art 6 im Opfer-Kanal: aeltere Versionen kennen nur 0 bis 5 und tun nichts
+                    SendRitual(SubSummonVictim, w => { w.Write(summoner); w.Write((byte)6); });
+                    PactRefused(summoner);
+                }
                 break;
             default:
                 HostBless(0, alive.Where(IsImpostor));
                 break;
         }
+    }
+
+    /// <summary>Der Pakt war in dieser Partie schon beansprucht: das erfaehrt nur, wer beschworen hat.</summary>
+    private void PactRefused(byte pid)
+    {
+        if (PlayerControl.LocalPlayer?.PlayerId == pid) Toast("The pact can only be claimed once per game.");
     }
 
     private void HostDemonKill()
@@ -1329,6 +1340,7 @@ internal sealed partial class HollowmereWorld
                 if (w == null || !UCRpc.RequireHost("Hollowmere.SummonVictim")) return true;
                 if (kind == 3) w.MarkPoisoned(pid);
                 else if (kind == 5) w.PactSpent(pid);
+                else if (kind == 6) w.PactRefused(pid);
                 else if (kind <= 4) { w.NoteVictim(pid, kind); w.MarkSummonVictim(pid, kind); }
                 return true;
             }
@@ -1343,6 +1355,13 @@ internal sealed partial class HollowmereWorld
             }
             case SubArmorBroken:
                 byte armoredPid = reader.ReadByte();
+                // D11: nur wer ueberhaupt toeten kann, bricht eine fremde Ruestung (der Host fuer die Wesen, sonst man selbst)
+                var breaker = UCRpc.Sender;
+                if (breaker == null || (breaker.PlayerId != armoredPid && !UnknownsNet.SenderIsHost(breaker) && !TrickOrTreat.MayKill(breaker)))
+                {
+                    HalloweenPlugin.Logger.LogWarning($"{LogPrefix} summoning: broken armour of {armoredPid} reported by {breaker?.Data?.PlayerName ?? "?"} ignored");
+                    return true;
+                }
                 if (w != null && w.ArmorBlessed.Remove(armoredPid) && PlayerControl.LocalPlayer != null && PlayerControl.LocalPlayer.PlayerId == armoredPid)
                     w.Toast("Your armour stopped an attack. It is broken now.");
                 return true;

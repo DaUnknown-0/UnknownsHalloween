@@ -565,14 +565,14 @@ internal sealed class TapesGame : IUpperGame
                 _lamp[_hits].sprite = UpperArt.Get("task_up_tapes_lamp_on.png");
                 _hits++;
                 _flashT = 0.35f;
-                _flash.color = new Color(1f, 1f, 1f, 0.7f);
+                _flash.color = new Color(1f, 1f, 1f, 0.7f * FlashK);
                 UpperArt.Sfx("chime", 0.45f);
                 if (_hits >= Hits) _doneT = 0f;
             }
             else
             {
                 _flashT = 0.3f;
-                _flash.color = new Color(1f, 0.2f, 0.2f, 0.5f);
+                _flash.color = new Color(1f, 0.2f, 0.2f, 0.5f * FlashK);
                 UpperArt.Sfx("thud", 0.4f);
             }
         }
@@ -581,10 +581,13 @@ internal sealed class TapesGame : IUpperGame
         if (_flashT > 0f)
         {
             _flashT -= dt;
-            var c = _flash.color; c.a = Mathf.Max(0f, _flashT / 0.35f) * 0.7f; _flash.color = c;
+            var c = _flash.color; c.a = Mathf.Max(0f, _flashT / 0.35f) * 0.7f * FlashK; _flash.color = c;
         }
         if (_doneT >= 0f) { _doneT += dt; if (_doneT > 0.6f) Done = true; }
     }
+
+    // "Reduce Flashes and Shaking": ein Fuenftel der Helligkeit
+    private static float FlashK => HalloweenPlugin.Calm ? 0.2f : 1f;
 
     private float _st;
     private float _simPress;

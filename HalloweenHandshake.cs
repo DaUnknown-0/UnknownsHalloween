@@ -165,10 +165,24 @@ namespace UnknownsHalloween {
                 return (Xenomorph.SpawnRate != null && Xenomorph.SpawnRate.getSelection() > 0)
                     || (Banshee.SpawnRate != null && Banshee.SpawnRate.getSelection() > 0)
                     || HwScaredyCat.Enabled() || HwMirrors.Enabled() || HwPhantomParade.Enabled()
+                    || Cobweb.Enabled() || ColdSpot.Enabled()
                     || TreatSettings.Current.Enabled || OmenSettings.Current.Enabled || OmenSettings.Current.Spooks
                     || ZombieOutbreak.OptionOn || SoleSurvivor.OptionOn || Masquerade.ModeOn;
             } catch { return false; }
         }
+
+        /// <summary>The button "Play without Halloween" (FeaturePause.cs): every feature of AnyFeatureOn, so switching them off
+        /// always opens the start.</summary>
+        internal static void RegisterPause(BepInEx.Configuration.ConfigFile config) =>
+            FeaturePause.Register("Halloween", config, () => Blockers().Count > 0, De, s => HalloweenPlugin.Logger?.LogInfo($"{LogPrefix} {s}"),
+                FeaturePause.Option(() => Xenomorph.SpawnRate), FeaturePause.Option(() => Banshee.SpawnRate),
+                FeaturePause.Option(() => HwScaredyCat.SpawnRate), FeaturePause.Option(() => HwMirrors.On),
+                FeaturePause.Option(() => HwPhantomParade.On), FeaturePause.Option(() => Cobweb.On), FeaturePause.Option(() => ColdSpot.On),
+                FeaturePause.Option(() => ZombieOutbreak.Enabled), FeaturePause.Option(() => SoleSurvivor.Enabled),
+                FeaturePause.Option(() => Masquerade.Mode),
+                FeaturePause.Own("treats", () => TreatSettings.Current.Enabled, on => { TreatSettings.Current.Enabled = on; TreatSettings.Changed(); }),
+                FeaturePause.Own("omens", () => OmenSettings.Current.Enabled, on => { OmenSettings.Current.Enabled = on; OmenSettings.Changed(); }),
+                FeaturePause.Own("spooks", () => OmenSettings.Current.Spooks, on => { OmenSettings.Current.Spooks = on; OmenSettings.Changed(); }));
 
         /// <summary>What keeps the game from starting, empty when nothing does.</summary>
         internal static List<string> Blockers() {
@@ -235,8 +249,8 @@ namespace UnknownsHalloween {
                     if (ac == null || !ac.AmHost || FreePlay()) return true;
                     var b = Blockers();
                     if (b.Count == 0) return true;
-                    string msg = De() ? $"Start gesperrt: Unknown's Halloween fehlt bei {string.Join(", ", b)}. Halloween-Rollen und -Modi ausschalten oder die Mod installieren lassen."
-                                      : $"Start blocked: Unknown's Halloween missing for {string.Join(", ", b)}. Turn the Halloween roles and modes off or have them install the mod.";
+                    string msg = De() ? $"Start gesperrt: Unknown's Halloween fehlt bei {string.Join(", ", b)}. \"Ohne Halloween spielen\" neben START drücken oder die Mod installieren lassen."
+                                      : $"Start blocked: Unknown's Halloween missing for {string.Join(", ", b)}. Press \"Play without Halloween\" next to START or have them install the mod.";
                     try { HudManager.Instance?.Notifier?.AddDisconnectMessage(msg); } catch { }
                     HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} {msg}");
                     return false;

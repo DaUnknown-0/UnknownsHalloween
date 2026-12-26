@@ -250,7 +250,7 @@ namespace UnknownsHalloween {
                         // only a living killer next to the target may say a shield took his kill (audit N-8)
                         var killer = UCRpc.Sender;
                         var victim = Helpers.playerById(target);
-                        if (killer == null || victim == null || killer.PlayerId == target || !IsAlive(killer)
+                        if (killer == null || victim == null || killer.PlayerId == target || !IsAlive(killer) || !MayKill(killer)
                             || Vector2.Distance(killer.GetTruePosition(), victim.GetTruePosition()) > 4f) {
                             HalloweenPlugin.Logger?.LogWarning($"{LogPrefix} shield message for {target} from {killer?.Data?.PlayerName ?? "?"} ignored.");
                             break;
@@ -1027,6 +1027,9 @@ namespace UnknownsHalloween {
             return a != null && a.Imp;
         }
 
+        // may this player's client report a stopped kill at all (D11): his role, or a zombie of the outbreak
+        internal static bool MayKill(PlayerControl p) => ZombieOutbreak.Active || KillGate.MayKill(p);
+
         /// <summary>A shield took the kill: tell everyone (the killer's client calls this).</summary>
         internal static void UseShield(PlayerControl killer, PlayerControl target, ActiveTreat a) {
             a.Used = true;
@@ -1274,10 +1277,16 @@ namespace UnknownsHalloween {
                     if (active.Count == 0 || __instance == null) return;
                     var lp = PlayerControl.LocalPlayer;
                     var target = __instance.currentTarget;
-                    if (lp == null || target == null || __instance.isCoolingDown) return;
+                    // a click TOR throws away anyway (handcuffs, cannot move) costs no shield (D03, 2026-12-26)
+                    if (lp == null || target == null || !KillGate.ClickCounts(__instance)) return;
                     if (KillBlocked(lp)) { __instance.currentTarget = null; return; }
                     var a = ShieldFor(lp, target);
                     if (a == null) return;
+                    // the postfix on the kill check comes after TOR's own answer: with it in place this fallback has nothing to do
+                    HwKillCheckGuard.Ensure("the candy shields (kill button)", false);
+                    if (HwKillCheckGuard.Alive() != false) return;
+                    // Medic, first kill shield, blank ...: TOR stops this kill itself and tells whom it has to
+                    if (KillGate.TorStopsKill(lp, target)) return;
                     UseShield(lp, target, a);
                     __instance.currentTarget = null;
                     lp.SetKillTimer(GameOptionsManager.Instance.currentNormalGameOptions.KillCooldown);

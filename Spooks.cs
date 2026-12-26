@@ -326,7 +326,7 @@ namespace UnknownsHalloween {
             int strike = t < FirstStrike ? 0 : Mathf.Min(12, 1 + (int)((t - FirstStrike) / StrikeGap));
             if (strike != lastStrike) {
                 lastStrike = strike;
-                try { if (HudManager.InstanceExists && HudManager.Instance.PlayerCam.Alive()) HudManager.Instance.PlayerCam.ShakeScreen(0.3f, strike == 12 ? 0.5f : 0.25f); } catch { }
+                try { if (!HalloweenPlugin.Calm && HudManager.InstanceExists && HudManager.Instance.PlayerCam.Alive()) HudManager.Instance.PlayerCam.ShakeScreen(0.3f, strike == 12 ? 0.5f : 0.25f); } catch { }
             }
             if (strike == 0) { if (strikeText.Alive()) strikeText.SetOn(false); return; }
             if (!strikeText.Alive()) {

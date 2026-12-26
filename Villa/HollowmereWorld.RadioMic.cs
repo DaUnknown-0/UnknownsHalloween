@@ -6,7 +6,7 @@
 //
 // Option 2160 "Radio Microphone": Selected Players / Everyone / Off (Standard Selected Players). Ausgewaehlt sind immer der Host
 // und die Spieler aus BepInEx/config/UnknownsHalloween/radio_mic.txt (je Zeile der SHA-256 von PUID oder Friend-Code, "#" fuer
-// Kommentare; beim ersten Start mit Mo und ein Mitspieler angelegt). Der Host pflegt die Liste im Lobby-Menue "Radio Microphone"
+// Kommentare; seit 26.12. leer angelegt, vorhandene Listen bleiben: kein Host laesst ungefragt fest eingebaute Personen sprechen). Der Host pflegt die Liste im Lobby-Menue "Radio Microphone"
 // (HollowmereWorld.RadioMicMenu.cs, seit 06.11.) oder im Chat: "/mic <Name>" schaltet einen Spieler an oder aus, "/mic" zeigt sie.
 // Auch sich selbst kann er abschalten (Zeile "host-off"). Er verteilt die erlaubten Spieler-Ids beim Rundenbau und nach jeder
 // Aenderung (Sub 42).
@@ -81,7 +81,6 @@ internal sealed partial class HollowmereWorld
                 {
                     "# Radio Microphone (Hollowmere): who may speak besides the host. One SHA-256 of a PUID or friend code per line.",
                     "# Edit in the lobby menu (Radio Microphone) or with the chat command /mic <name>. \"host-off\": the host may not speak either.",
-                    GraveOwnerHashes[0], GraveOwnerHashes[1], GraveFriendHashes[0], GraveFriendHashes[1],
                 });
             }
             _micHostOff = false;

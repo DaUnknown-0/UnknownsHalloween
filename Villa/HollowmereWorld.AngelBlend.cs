@@ -105,8 +105,7 @@ internal sealed partial class HollowmereWorld
         _blendTex.Clear();
     }
 
-    private static bool AngelBlendAllowed(AngelSlot s) =>
-        s.Blend && (!TextureVersions.Enabled || TextureVersions.ChosenId(HollowmereMap.Key) == "installed");
+    private static bool AngelBlendAllowed(AngelSlot s) => s.Blend;
 
     /// <summary>Called by SetPose once s.Pose is set: walk to the new pose, or show it at once without in-between pictures.</summary>
     private static void AngelBlendStart(AngelSlot s)

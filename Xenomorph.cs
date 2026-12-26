@@ -293,11 +293,12 @@ namespace UnknownsHalloween {
         }
 
         private static void ApplySet(byte id) {
-            if (formActive) EndFormLocal();
-            xenomorph = Helpers.playerById(id);
+            if (formActive) EndFormLocal();             // also gives the costume back when the role is lost (HwRoleLoss)
+            xenomorph = id == byte.MaxValue ? null : Helpers.playerById(id);
             active = xenomorph != null;
             xenoPlayerId = active ? id : byte.MaxValue;
             sawOthersAlive = false;
+            currentTarget = null;
             if (!active) return;
             UCPromotion.Claim(id);
             // His tasks leave the game server-visibly (the crew task win is server-authoritative; a

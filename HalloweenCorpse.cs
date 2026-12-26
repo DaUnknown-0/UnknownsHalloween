@@ -65,8 +65,17 @@ namespace UnknownsHalloween {
             } catch (Exception e) { Log("sprite load failed (" + resName + "): " + e.Message); return null; }
         }
 
+        // While the costume package is still loading a missing picture is not remembered; asked every two seconds (D08).
+        private static float spriteLook, walkLook;
+        private static bool Delivered(string resName, ref float next) {
+            float now = Time.realtimeSinceStartup;
+            if (now < next) return false;
+            next = now + 2f;
+            return !HalloweenAssets.Pending("UnknownsHalloween.Resources.hats." + resName);
+        }
+
         private static Sprite CorpseSprite() {
-            if (sprite != null || spriteTried) return sprite;
+            if (sprite != null || spriteTried || !Delivered(ResName, ref spriteLook)) return sprite;
             spriteTried = true;
             sprite = LoadSprite(ResName, new Vector2(33.5f, 77f));
             return sprite;
@@ -88,7 +97,7 @@ namespace UnknownsHalloween {
         private static bool walkTried;
 
         private static Sprite[] WalkSprites() {
-            if (walkSprites != null || walkTried) return walkSprites;
+            if (walkSprites != null || walkTried || !Delivered("hw_corpse_walk_1.png", ref walkLook)) return walkSprites;
             walkTried = true;
             var arr = new Sprite[WalkFrames];
             for (int i = 0; i < WalkFrames; i++) {

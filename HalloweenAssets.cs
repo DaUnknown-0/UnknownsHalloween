@@ -66,6 +66,8 @@ internal static class HalloweenAssets
         public Dictionary<string, (long Off, int Len)> Index;
         public int Tries;
         public float RetryAt;
+        public long Got;                                 // schon geladene Bytes des laufenden Versuchs
+        public bool Loading;
     }
 
     // Katalog der DLL; dazu kommen zur Laufzeit die Pakete der Online-Kostueme (AddExtra, HalloweenExtraCostumes).
@@ -379,7 +381,9 @@ internal static class HalloweenAssets
             {
                 Log($"{Total - bad.Count}/{Total} packages verified, {bad.Count} missing or changed ({ms} ms), loading from {Source}");
                 // die kleinen Pakete mit Bildern, die schon in Menue und Lobby gebraucht werden, zuerst
-                bad = bad.OrderBy(n => Early(n) ? 0 : 1).ToList();
+                // danach Kostueme und Karten, Filme und Kill-Szenen zuletzt
+                bad = bad.OrderBy(n => Early(n) ? 0 : Awaited(n) ? 1 : 2).ToList();
+                BoardStart(bad);
                 lock (Queue) foreach (var n in bad) if (!Queue.Contains(n)) Queue.Add(n);
             }
         });
@@ -387,6 +391,46 @@ internal static class HalloweenAssets
 
     private static bool Early(string name) =>
         name.StartsWith("hw2026_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("treats", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Darauf wartet jemand: Kostueme, Karten, Bilder und Toene der Bedienung. Kill-Szenen, Beschwoerungsfiguren und
+    /// Vorspanne kommen leise nach, ohne sie laeuft das Spiel mit den normalen Bildern.</summary>
+    private static bool Awaited(string name) =>
+        !name.StartsWith("hats_hk_", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("fig_", StringComparison.OrdinalIgnoreCase)
+        && !name.StartsWith("cine_", StringComparison.OrdinalIgnoreCase) && !name.EndsWith("_eject.hwp", StringComparison.OrdinalIgnoreCase);
+
+    // ------------------------------------------------------------------ Ladestand fuer alle Mods (C20, DownloadBoard)
+
+    private static volatile List<string> _board;             // erwartete Pakete, die beim Start fehlten; null = nichts anzuzeigen
+    private static long _boardAt;
+
+    private static void BoardStart(List<string> missing)
+    {
+        var mine = missing.Where(n => { lock (Gate) return ByName.TryGetValue(n, out var e) && e.Url == null && Awaited(n); }).ToList();
+        _board = mine.Count > 0 ? mine : null;
+    }
+
+    /// <summary>Hauptthread, zweimal je Sekunde: Summe eintragen; fertig, aufgegeben oder nicht erreichbar nimmt den Eintrag weg.</summary>
+    private static void BoardTick()
+    {
+        var names = _board;
+        long now = Environment.TickCount64;
+        if (names == null || now < _boardAt) return;
+        _boardAt = now + 500;
+        long done = 0, total = 0;
+        bool open = false;
+        lock (Gate)
+            foreach (var n in names)
+            {
+                if (!ByName.TryGetValue(n, out var e)) continue;
+                total += e.Size;
+                if (e.OkLength > 0) { done += e.Size; continue; }
+                done += Math.Min(e.Got, e.Size);
+                if (e.Loading || e.Tries < MaxTries) open = true;
+            }
+        if (open && !_unavailable) { DownloadBoard.Report(HalloweenPlugin.PluginName, done, total); return; }
+        _board = null;
+        DownloadBoard.Done(HalloweenPlugin.PluginName);
+    }
 
     /// <summary>Ein Paket voll pruefen (Groesse, SHA-256, Inhaltsverzeichnis). Hintergrund.</summary>
     private static bool Check(Entry e)
@@ -450,6 +494,7 @@ internal static class HalloweenAssets
     internal static void Tick()
     {
         if (_host == null) return;
+        BoardTick();
         if (_stampsDirty && _active == 0 && !_saving)
         {
             _stampsDirty = false;
@@ -488,6 +533,7 @@ internal static class HalloweenAssets
                 Queue.RemoveAt(0);
                 if (e.Tries >= MaxTries) continue;
                 e.Tries++;
+                e.Loading = true;
                 _active++;
                 BepInEx.Unity.IL2CPP.Utils.MonoBehaviourExtensions.StartCoroutine(_host, Fetch(e));
             }
@@ -511,7 +557,7 @@ internal static class HalloweenAssets
         {
             float now = Time.realtimeSinceStartup;
             ulong n = www.downloadedBytes;
-            if (n != got) { got = n; movedAt = now; }
+            if (n != got) { got = n; movedAt = now; e.Got = (long)n; }
             else stalled = now - movedAt > StallSeconds;
             yield return null;
         }
@@ -530,6 +576,8 @@ internal static class HalloweenAssets
             error = write.IsFaulted ? write.Exception?.GetBaseException().Message : write.Result;
         }
         _active--;
+        e.Loading = false;
+        e.Got = 0;
         if (error == null)
         {
             _loaded++;
@@ -585,6 +633,26 @@ internal static class HalloweenAssets
         return null;
     }
 
+    // Pakete des Vergleichsmenues alter Kartengrafik (F9, nur Testversionen, entfernt am 26.12.2026): bis zu 169 MB
+    private static readonly string[] OldVariants =
+        { "villa_auswahl.hwp", "villa_gpt.hwp", "villa_qwen.hwp", "villa_v7.hwp", "villa_v6.hwp", "villa_v5.hwp", "villa_v1.hwp" };
+
+    private static void CleanupVariants(string root)
+    {
+        string folder = Path.Combine(root, "variants");
+        if (!Directory.Exists(folder)) return;
+        long bytes = 0;
+        foreach (var name in OldVariants)
+            foreach (var file in new[] { name, name + ".part" })
+            {
+                var fi = new FileInfo(Path.Combine(folder, file));
+                if (!fi.Exists) continue;
+                try { long len = fi.Length; fi.Delete(); bytes += len; } catch { }
+            }
+        try { if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); } catch { }
+        if (bytes > 0) Log($"removed the old map art of the comparison menu ({bytes / (1024 * 1024)} MB)");
+    }
+
     /// <summary>Alles im eigenen Ordner loeschen, was nicht zum aktuellen Katalog gehoert (nur Dateien, keine Unterordner).</summary>
     private static void Cleanup()
     {
@@ -603,6 +671,7 @@ internal static class HalloweenAssets
             if (gone.Count > 0)
                 Log($"removed {gone.Count} file(s) that are not part of catalog {HalloweenAssetCatalog.Tag} ({bytes / 1024} KB): " +
                     string.Join(", ", gone.Take(10)) + (gone.Count > 10 ? ", ..." : ""));
+            CleanupVariants(root);
         }
         catch (Exception e) { Warn($"cleanup failed: {e.Message}"); }
     }
@@ -631,7 +700,5 @@ public class HalloweenAssetHost : MonoBehaviour
     private void Update()
     {
         HalloweenAssets.Tick();
-        try { TextureVersions.Tick(this); }
-        catch (Exception e) { HalloweenPlugin.Logger?.LogError($"[Halloween/MapArt] {e.Message}"); }
     }
 }

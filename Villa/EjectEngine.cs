@@ -491,7 +491,7 @@ internal static class EjectEngine {
                 var ev = Def.Events[i];
                 if (ev.T >= t0 && ev.T < t1 && _fired.Add(i)) {
                     if (ev.Sound != null) EjectSynth.Play(ev.Sound, ev.Vol);
-                    if (ev.Shake) { _shakeUntil = ev.T + ev.ShakeDur; _shakeDur = ev.ShakeDur; _shakeAmp = ev.ShakeAmp; }
+                    if (ev.Shake && !HalloweenPlugin.Calm) { _shakeUntil = ev.T + ev.ShakeDur; _shakeDur = ev.ShakeDur; _shakeAmp = ev.ShakeAmp; }
                     if (ev.Flash) { _flashAt = ev.T; _flashDur = ev.FlashDur; _flashA = ev.FlashA; _flashCol = ev.FlashCol; }
                 }
             }
@@ -591,7 +591,7 @@ internal static class EjectEngine {
             }
             // Blitz und Balken
             float fk = 1f - (t - _flashAt) / Mathf.Max(0.001f, _flashDur);
-            _flash.color = fk > 0f && fk <= 1f ? new Color(_flashCol.r, _flashCol.g, _flashCol.b, _flashA * fk) : Color.clear;
+            _flash.color = fk > 0f && fk <= 1f ? new Color(_flashCol.r, _flashCol.g, _flashCol.b, _flashA * fk * (HalloweenPlugin.Calm ? 0.2f : 1f)) : Color.clear;
             float bi = Ease("out", Mathf.Clamp01(t / Mathf.Max(0.01f, Doc.In)));
             _top.transform.localScale = new Vector3(40f / 0.16f, Doc.Top * bi / 0.16f, 1f);
             _bot.transform.localScale = new Vector3(40f / 0.16f, Doc.Bottom * bi / 0.16f, 1f);
