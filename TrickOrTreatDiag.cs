@@ -381,8 +381,9 @@ namespace UnknownsHalloween {
                     Log("kill feed: " + (describe?.Invoke(null, new object[] { dp, true }) ?? "(UTS missing)"));
                 } catch (Exception e) { Log($"kill feed failed: {e.InnerException?.Message ?? e.Message}"); }
                 try {
-                    var list = AccessTools.Field(AccessTools.TypeByName("RoundExportPlugin.RoundExportPluginMain"), "DeadPlayers")?.GetValue(null) as System.Collections.IEnumerable
-                               ?? AccessTools.Property(AccessTools.TypeByName("RoundExportPlugin.RoundExportPluginMain"), "DeadPlayers")?.GetValue(null) as System.Collections.IEnumerable;
+                    var export = AccessTools.TypeByName(Environment.GetEnvironmentVariable("UC_HALLOWEEN_DIAG_EXPORT") ?? "");   // full type name
+                    var list = export == null ? null
+                               : (AccessTools.Field(export, "DeadPlayers")?.GetValue(null) ?? AccessTools.Property(export, "DeadPlayers")?.GetValue(null)) as System.Collections.IEnumerable;
                     if (list == null) { Log("export: (missing)"); return; }
                     foreach (var d in list) {
                         var t = d.GetType();

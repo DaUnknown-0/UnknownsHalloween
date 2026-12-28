@@ -3,8 +3,8 @@
 
 /*
  * Self test of the lobby games, only with UC_HALLOWEEN_DIAG=carving, boo or lobbygames (both).
- * From the main menu it hosts a local lobby, adds four dummies through the debug plugin (reflection, F key's
- * SpawnDummy; without that plugin the Boo! part is skipped) and then:
+ * From the main menu it hosts a local lobby, adds four dummies through a debug plugin (reflection, SpawnDummy of the type
+ * named in UC_HALLOWEEN_DIAG_DUMMY; without it the Boo! part is skipped) and then:
  *   carving: carving window with a drawn face, lanterns with names, the vote with ballots, the result, the crowned
  *            winner lantern;
  *   boo:     a Boo! round with the local player as the first ghost, the BOO! button, every touch, the crown;
@@ -97,7 +97,7 @@ namespace UnknownsHalloween {
 
         private static bool SpawnDummy() {
             try {
-                var t = AccessTools.TypeByName("TOR_DebugUnlock.DebugKeyPatch");
+                var t = AccessTools.TypeByName(Environment.GetEnvironmentVariable("UC_HALLOWEEN_DIAG_DUMMY") ?? "");
                 var m = t != null ? AccessTools.Method(t, "SpawnDummy") : null;
                 if (m == null) { Log("debug plugin not found: no dummies"); return false; }
                 return m.Invoke(null, null) is bool b && b;
