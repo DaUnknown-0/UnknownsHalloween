@@ -7,7 +7,8 @@
 // - Figur: Bildfolge Resources/hw2026/summon_fig/<wesen>_NN.png (Assets/SummonIngame, 15 Bilder je Sekunde), Angaben in <wesen>.txt:
 //     Zeile 1  Bildzahl, Bildpunkte je Meter, Drehpunkt x y (0..1)
 //     Zeile 2  letztes Bild (1-basiert) von Auftritt, Stand, Angriff, Abgang
-//     Zeile 3  Maul bzw. Hand beim Angriff nach rechts, Meter ab Kreismitte (nur Wesen mit Strahl)
+//     Zeile 3  Maul bzw. Hand beim Angriff nach rechts, Meter ab Kreismitte (nur Wesen mit Strahl); dritte Zahl, falls da:
+//              Angriffsbild, bei dem der Strahl losbricht (sonst 3,5)
 //   Dazu je nach Wesen <wesen>_jet (Strahl vom Maul zum Opfer) und <wesen>_hit (bricht am Opfer selbst aus dem Boden).
 //   Geladen wird erst beim Auftritt, hoechstens ein Bild je Frame und immer vor der Wiedergabe her; am Ende alles wieder frei.
 //   Fehlt das Paket, steht wie frueher das Standbild summon_<wesen>.png im Kreis.
@@ -44,6 +45,7 @@ internal sealed partial class HollowmereWorld
         internal float Ppm;
         internal Vector2 Pivot, Muzzle;
         internal bool HasMuzzle;
+        internal float JetFrame = 3.5f;            // Angriffsbild, bei dem der Strahl losbricht
         private int _next;
 
         internal static FrameStrip Open(string key)
@@ -60,6 +62,7 @@ internal sealed partial class HollowmereWorld
                 {
                     var m = lines[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     s.Muzzle = new Vector2(F(m[0]), F(m[1])); s.HasMuzzle = true;
+                    if (m.Length > 2) s.JetFrame = F(m[2]);
                 }
                 return s;
             }
@@ -114,7 +117,9 @@ internal sealed partial class HollowmereWorld
     private float _strikeAt = -10f, _jetAt = -10f, _hitAt = -10f, _figSpark, _igniteAt = -10f;
     private bool _figFlip;
     private readonly SpriteRenderer[] _arms = new SpriteRenderer[5];
-    private readonly float[] _armLitAt = new float[5];
+    private readonly float[] _armLitAt = new float[5], _armOffAt = new float[5];
+    private readonly Color[] _armTint = new Color[5];
+    private const float ArmFade = 0.45f;            // so lange verglueht der Kreis, wenn die Kerzen ausgehen
     private static readonly Sprite[] ArmSprites = new Sprite[5];
     private readonly List<(SpriteRenderer Sr, float Born, Vector2 From, Vector2 Bend)> _blessLights = new();
     private Color _blessColor;
@@ -202,24 +207,28 @@ internal sealed partial class HollowmereWorld
         }
     }
 
-    /// <summary>Ein Opfer steht fest (jeder Client): das Wesen schlaegt zu ihm hin zu.</summary>
-    private void FigureStrike(byte pid)
+    /// <summary>Ein Opfer steht fest (jeder Client): das Wesen schlaegt zu ihm hin zu. Liefert, wann der Strahl trifft (ab dann ist
+    /// die Leiche verkohlt) und wann er endet (ab dann raucht sie, sonst laege der Rauch als grauer Fleck im Feuer).</summary>
+    private (float Hit, float Smoke) FigureStrike(byte pid)
     {
-        if (_fig == null || _summonAt < 0f) return;
+        float now = Time.time;
+        if (_fig == null || _summonAt < 0f) return (now, now);
         var p = PlayerById(pid);
-        if (p == null) return;
+        if (p == null) return (now, now);
         Vector2 at = p.GetTruePosition();
         _figFlip = at.x < RitualAt.x;
         // Ausholen ist kurz: der Tod selbst wartet nicht. Kommt er noch im Auftritt (Geist sofort, Daemonen ab 1 s), folgt der Schlag gleich darauf.
         _strikeAt = Mathf.Max(Time.time - 2f / FigureFps, _summonAt + _fig.Ends[0] / FigureFps);
         FigureQuake(0.25f, 0.3f);
+        float smoke = now;
         if (_hitStrip != null && _ritualRoot != null)
         {
             _hitSr = _hitSr != null ? _hitSr : FxRenderer("SummonHit");
             _hitSr.transform.localPosition = new Vector3(at.x, at.y - 0.05f, GraveyardWorld.Depth(at.y - 0.35f));
-            _hitAt = Time.time;
+            _hitAt = now;
+            smoke = now + (_hitStrip.Frames.Length - 4) / FigureFps;
         }
-        if (_jetStrip == null || !_fig.HasMuzzle || _ritualRoot == null) return;
+        if (_jetStrip == null || !_fig.HasMuzzle || _ritualRoot == null) return (now, smoke);
         _jetSr = _jetSr != null ? _jetSr : FxRenderer("SummonJet");
         var from = RitualAt + new Vector2(_figFlip ? -_fig.Muzzle.x : _fig.Muzzle.x, _fig.Muzzle.y);
         var to = at + new Vector2(0f, 0.35f);
@@ -227,7 +236,8 @@ internal sealed partial class HollowmereWorld
         _jetSr.transform.localPosition = new Vector3(from.x, from.y, GraveyardWorld.Depth(Mathf.Min(RitualAt.y, at.y) - 0.6f));
         _jetSr.transform.localRotation = Quaternion.Euler(new Vector3(0f, 0f, Mathf.Atan2(to.y - from.y, to.x - from.x) * Mathf.Rad2Deg));
         _jetSr.transform.localScale = new Vector3(len / 1.6f, Mathf.Clamp(len / 1.6f, 0.75f, 1.1f), 1f);    // Strahl im Bild: 1,6 m bis zum Kern der Spitze
-        _jetAt = _strikeAt + 3.5f / FigureFps;
+        _jetAt = _strikeAt + _fig.JetFrame / FigureFps;
+        return (_jetAt + 3f / FigureFps, _jetAt + (_jetStrip.Frames.Length - 2) / FigureFps);
     }
 
     private SpriteRenderer FxRenderer(string name)
@@ -262,13 +272,13 @@ internal sealed partial class HollowmereWorld
     {
         for (int k = 0; k < 5; k++)
         {
-            ArmSprites[k] ??= PaintArm(k);
+            var arm = CircleArt($"ritual_arm_{k}.png") ?? (ArmSprites[k] ??= PaintArm(k));
             var go = new GameObject($"RitualArm_{k}") { layer = _root.gameObject.layer };
             go.transform.SetParent(_ritualRoot, false);
             go.transform.localPosition = new Vector3(RitualAt.x, RitualAt.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.45f);
             _arms[k] = go.AddComponent<SpriteRenderer>();
-            _arms[k].sprite = ArmSprites[k];
-            _armLitAt[k] = -10f;
+            _arms[k].sprite = arm;
+            _armLitAt[k] = _armOffAt[k] = -10f;
             go.SetActive(false);
         }
         _igniteAt = -10f;
@@ -276,8 +286,8 @@ internal sealed partial class HollowmereWorld
 
     private void CircleLit(int k, bool lit)
     {
-        if (lit) _armLitAt[k] = Time.time;
-        if (_arms[k] != null) _arms[k].gameObject.SetActive(lit);
+        if (lit) _armLitAt[k] = Time.time; else _armOffAt[k] = Time.time;
+        if (lit && _arms[k] != null) _arms[k].gameObject.SetActive(true);      // aus: CircleTick laesst die Linie vergluehen
     }
 
     private void CircleTick(float now)
@@ -287,7 +297,15 @@ internal sealed partial class HollowmereWorld
         float since = now - _igniteAt;
         for (int k = 0; k < 5; k++)
         {
-            if (!_ritualLit[k] || !_arms[k].Alive()) continue;
+            if (!_arms[k].Alive()) continue;
+            if (!_ritualLit[k])
+            {
+                if (_armOffAt[k] < 0f) continue;
+                float left = 1f - (now - _armOffAt[k]) / ArmFade;
+                if (left > 0f) { var o = _armTint[k]; _arms[k].SetTint(new Color(o.r, o.g, o.b, o.a * left)); }
+                else { _armOffAt[k] = -10f; _arms[k].gameObject.SetActive(false); }
+                continue;
+            }
             float u = now - _armLitAt[k];
             float grow = Mathf.Clamp01(u / 0.35f);
             var c = warm;
@@ -298,7 +316,7 @@ internal sealed partial class HollowmereWorld
                 c = Color.Lerp(Color.white, g, Mathf.Clamp01(since / 0.5f));                  // zuendet weiss, faellt in die Farbe des Wesens
                 al = 0.75f + 0.25f * Mathf.Clamp01(1f - since / 0.8f) + 0.08f * Mathf.Sin(now * 6f + k * 1.3f);
             }
-            _arms[k].SetTint(new Color(c.r, c.g, c.b, Mathf.Clamp01(al)));
+            _arms[k].SetTint(_armTint[k] = new Color(c.r, c.g, c.b, Mathf.Clamp01(al)));
         }
     }
 

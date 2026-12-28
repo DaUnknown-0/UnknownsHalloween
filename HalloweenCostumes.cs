@@ -1576,6 +1576,8 @@ namespace UnknownsHalloween {
         private static float startTime;
         private static int shownFrame;
         private static SpriteRenderer band;
+        private static SpriteRenderer curtain;      // the black field in front of everything until the victim's figure is dressed
+        private static int curtainTicks;
         private static readonly SpriteRenderer[] layerSr = new SpriteRenderer[Layers.Length];
 
         private static void Tick() {
@@ -1586,6 +1588,13 @@ namespace UnknownsHalloween {
                 bool uiBlocked = MeetingHud.Instance.Alive() || ExileController.Instance.Alive();
                 if (root.Alive()) {
                     if (uiBlocked) { EndSequence(); return; }
+                    if (curtain != null) {
+                        // the figure's skin is still without shoes in the very first game frames: the scene starts when it is complete
+                        startTime = Time.time;
+                        if (!HalloweenKillFigure.Settled() && ++curtainTicks < 5) return;
+                        if (curtain.Alive()) curtain.sortingOrder = 0;
+                        curtain = null;
+                    }
                     PlaySceneSound();
                     int frame = Mathf.FloorToInt((Time.time - startTime) * activeScene.Fps);
                     if (frame >= activeScene.Frames) {
@@ -1678,11 +1687,20 @@ namespace UnknownsHalloween {
             // the killer's (u*, o*) colours.
             Tint(LayerBody, LayerShade, victimColor);
             foreach (int k in new[] { 0, 1 }) Tint(KillerBody[k], KillerShade[k], killerColor);
+            // the drawn scenes (2026-12-26): the victim is the player's real in-game figure, between the victim layers and "front"
+            HalloweenKillFigure.Begin(Res + $"hk_{scene.Key}_figur.txt", scene.Frames, root.transform, layer, victimColor);
+            curtain = null;
+            if (HalloweenKillFigure.Active) {
+                for (int i = LayerShade + 1; i < Layers.Length; i++) layerSr[i].sortingOrder = HalloweenKillFigure.OrderFront + i;
+                curtain = dim;
+                curtainTicks = 0;
+                dim.sortingOrder = HalloweenKillFigure.OrderFront + 100;
+            }
             var sc = scene;
             KillFramePrefetch.Start(scene.Frames, Layers.Length, (f, l) => FramePath(sc, f, l));
             ShowFrame(0);
             PlayVanillaStinger(hud);
-            PlaySceneSound();
+            if (curtain == null) PlaySceneSound();
         }
 
         // Own sound of a scene (hk_<key>_sound.ogg in the scene's package, summoning scenes, 2026-12-23): decoded in the
@@ -1744,14 +1762,21 @@ namespace UnknownsHalloween {
         private static readonly KillFramePrefetch.Picture[] shownPic = new KillFramePrefetch.Picture[Layers.Length];
         private static readonly Dictionary<KillFramePrefetch.Picture, (Texture2D tex, Sprite sprite, float fit)> picSprites = new();
 
-        private static string FramePath(KillScene scene, int frame, int layer) =>
-            (!scene.Killer && IsKillerLayer(layer)) || (!scene.Glow && layer == LayerGlow) ? null
-                : Res + $"hk_{scene.Key}_{Layers[layer]}_{frame + 1:00}.png";
+        private static string FramePath(KillScene scene, int frame, int layer) {
+            if ((!scene.Killer && IsKillerLayer(layer)) || (!scene.Glow && layer == LayerGlow)) return null;
+            string path = Res + $"hk_{scene.Key}_{Layers[layer]}_{frame + 1:00}.png";
+#if FIGURTEST
+            // test build only: the installed package still holds the old rendered victim, which must not be decoded along
+            if (HalloweenKillFigure.Active && layer >= LayerBody - 1 && layer <= LayerShade && typeof(HalloweenCostumes).Assembly.GetManifestResourceInfo(path) == null) return null;
+#endif
+            return path;
+        }
 
         private static bool loggedRawError;
 
         private static void ShowFrame(int frame) {
             shownFrame = frame;
+            HalloweenKillFigure.Show(frame);
             for (int i = 0; i < Layers.Length; i++) {
                 string path = FramePath(activeScene, frame, i);
                 if (path == null) continue;
@@ -1780,17 +1805,18 @@ namespace UnknownsHalloween {
                         UnityEngine.Object.Destroy(tex);
                         tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                         tex.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
-                        ok = ImageConversion.LoadImage(tex, pic.Png, true);
+                        var png = HalloweenAssets.Read(pic.Path);
+                        ok = png != null && ImageConversion.LoadImage(tex, png, true);
                     }
                     if (!ok) { UnityEngine.Object.Destroy(tex); continue; }
                     // Cropped frames (tmp/halloween_hats_v2/killcrop.py) carry their place on the stage; the
                     // pivot puts the stage centre where the full frame's centre was, so nothing moves.
                     int stageW = tex.width;
                     var pivot = new Vector2(0.5f, 0.5f);
-                    if (TryReadCrop(pic.Png, out int cw, out int ch, out int cx, out int cy)) {
-                        stageW = cw;
-                        pivot = new Vector2((cw * 0.5f - cx) / Mathf.Max(1, tex.width),
-                                            (ch * 0.5f - (ch - cy - tex.height)) / Mathf.Max(1, tex.height));
+                    if (pic.Cropped) {
+                        stageW = pic.StageW;
+                        pivot = new Vector2((pic.StageW * 0.5f - pic.X) / Mathf.Max(1, tex.width),
+                                            (pic.StageH * 0.5f - (pic.StageH - pic.Y - tex.height)) / Mathf.Max(1, tex.height));
                     }
                     var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), pivot, 100f);
                     sprite.hideFlags |= HideFlags.HideAndDontSave | HideFlags.DontUnloadUnusedAsset;
@@ -1814,7 +1840,7 @@ namespace UnknownsHalloween {
         // The costume scenes keep every picture until the end (they come back to earlier ones). A long high-resolution
         // scene (the summoning scenes: 120 frames at 1280 x 800, 2026-11-26) would hold far over a gigabyte that way, so
         // past a budget everything no layer shows right now goes. A picture that is needed again later decodes once more
-        // from its PNG (KillFramePrefetch keeps the file bytes), which only the rare repeat pays for.
+        // from its PNG file, which only the rare repeat pays for.
         private const int KeepPictures = 12;
         private static readonly List<KillFramePrefetch.Picture> evict = new();
 
@@ -1833,13 +1859,13 @@ namespace UnknownsHalloween {
 
         /// <summary>The "hkcrop" text chunk of a cropped kill frame: stage width/height and the top-left corner of
         /// the cropped picture on it. Read from the PNG bytes up to the first IDAT; false = uncropped file.</summary>
-        private static bool TryReadCrop(byte[] png, out int stageW, out int stageH, out int x, out int y) {
+        internal static bool TryReadCrop(byte[] png, int length, out int stageW, out int stageH, out int x, out int y) {
             stageW = stageH = x = y = 0;
             try {
                 int p = 8;                                                      // after the PNG signature
-                while (p + 8 <= png.Length) {
+                while (p + 8 <= length) {
                     int len = (png[p] << 24) | (png[p + 1] << 16) | (png[p + 2] << 8) | png[p + 3];
-                    if (len < 0 || p + 12 + len > png.Length) return false;
+                    if (len < 0 || p + 12 + len > length) return false;
                     bool idat = png[p + 4] == 'I' && png[p + 5] == 'D' && png[p + 6] == 'A' && png[p + 7] == 'T';
                     if (idat) return false;
                     bool text = png[p + 4] == 't' && png[p + 5] == 'E' && png[p + 6] == 'X' && png[p + 7] == 't';
@@ -1867,6 +1893,7 @@ namespace UnknownsHalloween {
             statShown = statSkipped = 0; statSlowest = 0f;
             StopSceneSound();
             KillFramePrefetch.Stop();
+            HalloweenKillFigure.End();
             for (int i = 0; i < shownPic.Length; i++) shownPic[i] = null;
             foreach (var e in picSprites.Values) {
                 if (e.sprite != null) UnityEngine.Object.Destroy(e.sprite);
@@ -1878,6 +1905,7 @@ namespace UnknownsHalloween {
             active = null;
             activeScene = null;
             band = null;
+            curtain = null;
             for (int i = 0; i < Layers.Length; i++) layerSr[i] = null;
         }
 

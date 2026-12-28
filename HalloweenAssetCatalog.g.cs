@@ -8,25 +8,25 @@ namespace UnknownsHalloween;
 
 internal static class HalloweenAssetCatalog
 {
-    public const string Tag = "v51";
+    public const string Tag = "v52";
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
         ("candy_eject.hwp", 1570912L, "46c4361cd78c8d445b2e6cf651ee044874de3252fe58e21d9f25780c1f9a7f60"),
         ("cine_villa.hwp", 65713655L, "8d7df4a48adbd4dd8f26674164ce70c0762230eb6ead747126578702618191a1"),
-        ("fig_baal.hwp", 6469871L, "20b863401198f1d6c989543436cc823e8f5dedbb72220f2e52270008c8c8cf4d"),
-        ("fig_bobby.hwp", 3459473L, "65639fc27611eea3b0365b756127a42b17b6c9db422e850ce4b513a40d80330d"),
-        ("fig_castiel.hwp", 4893682L, "601152b5db6bccc7b58ba8c28380615ffdf68fe3e57e8fecb15d48dd241da1d0"),
-        ("fig_cthulhu.hwp", 6709364L, "a93a9dd270c68ae37df18d30b7f74f138256c19762663e015fa78214ce5ee94f"),
-        ("fig_diablo.hwp", 6372414L, "6f7cfe59f38f1895ef949426e9555c1a0e9c303d40f6b9f04907e040272c4b86"),
-        ("fig_ghost.hwp", 1907377L, "45e021f02cbff4d9e172a8fa9ddf04f0276db4e82163ec2e4d3076a3866ac7a9"),
-        ("fig_mephisto.hwp", 4715709L, "8eee9aff3cfef16fd956169feb84f045f0383c1b746f10423ef44aac789dd815"),
-        ("fig_tyrael.hwp", 5398291L, "5f04789815af4d5be4a772616361d5eeec0111a3bb7476fa3cf2adecd6151d7f"),
+        ("fig_baal.hwp", 5924265L, "ae2bcbc0b0c64601633469edae415771bc62c9b5965656c648653aeb9794dff5"),
+        ("fig_bobby.hwp", 3206423L, "3d1e603521535f0b2017f9f28db4a7ada82feef758a4854f22f8a1d67e6339de"),
+        ("fig_castiel.hwp", 4892203L, "55b4c749a8d0347d0b9c55acb94c99551f01e07c0f5bcfedbe8e04ef236424f1"),
+        ("fig_cthulhu.hwp", 4639999L, "c2159dfce1efc9ee87b1094132369405579e9ff3eed717472a4ed63d7ba6a010"),
+        ("fig_diablo.hwp", 5170712L, "f5b997451b26dcb467bd7b3d77d10a0ac5f621bb794c17c4e85114fa18fec83f"),
+        ("fig_ghost.hwp", 3277056L, "ec8a43d6be0dae2ace8a796f915a8384570ba84b2150f946942eb0d592c6fc04"),
+        ("fig_mephisto.hwp", 3718213L, "67c0c196d1309cebae22815ef566e8211d971fd230f3f6e8feb8b5cb087600ae"),
+        ("fig_tyrael.hwp", 5531258L, "8baa61242aa5558bd9f039228461d4e28f15fe3f43115287c98e93d02b53ec18"),
         ("graveyard_eject.hwp", 2966455L, "e400fa4dc4db7503ba318b00ce868eba0376657da612fcee0dd924b0170bf4a9"),
-        ("graveyard_extras.hwp", 2798275L, "198257696d3930b8d723cf619e9e1bbd2826f282f0c91d007743a5d2b80e276e"),
+        ("graveyard_extras.hwp", 1750146L, "f67a08d2ba67d18387b65ea499e33de0474b8686ff7a49078b4ad8f6db6a131d"),
         ("graveyard_map.hwp", 16343564L, "4a69665566a2818d4382e764b87b3d4c10124bb754b26996f742009ddf86b8dc"),
         ("hats_hk_angel.hwp", 48130181L, "ed20669fb229bfe478fb914cca021f951fec8f37395947b848835c182c294543"),
-        ("hats_hk_demon.hwp", 8949672L, "f42878c9f7c58acc411a3fe136829110e70a8b0a26414bb56c4d02ab93780fb5"),
+        ("hats_hk_demon.hwp", 5920707L, "54c2117b6630f3cf94aa778196149e11d94ebdadd9d6cc57fe83973d1be32d41"),
         ("hats_hk_freddy.hwp", 3543574L, "34c18d74aa301e2d809ee42fbf3599f7e06dfd6917fb535a47a3a3269ce17b73"),
         ("hats_hk_ghostface.hwp", 5846537L, "7d91aaf75a58c89ba3abcad568c00b2fbe0372dcf65970ec18020923174f0d2f"),
         ("hats_hk_jason.hwp", 3122167L, "022715ce6abf5946806f10a01a60149091b81452ddf0312e1cc3abc0106ae241"),
@@ -37,11 +37,11 @@ internal static class HalloweenAssetCatalog
         ("hats_hk_reaper.hwp", 3338497L, "f8ad5a3169b1116fc44b5fdffdfcaad4eb8efc0ad1c7f00f88f2d8b063473878"),
         ("hats_hk_sadako.hwp", 4325727L, "53dc6c2a26c91731eebcaa830e49d4bdc894f6ab342d71aac637fa37600e2303"),
         ("hats_hk_spider.hwp", 9431392L, "cd28db99c4c9e9741565cc667a93464c6c0790f562605c16b19aed0951a030d0"),
-        ("hats_hk_summon_baal.hwp", 14337405L, "643e8cee23975a31f62c835f0027ff84c875cd7128b8589dc9aa0a21832000c0"),
-        ("hats_hk_summon_cthulhu.hwp", 13468921L, "0b8db59b490563e070fb48998145d67cba4e65b9f2a5d7c4042152d90fb7f06e"),
-        ("hats_hk_summon_diablo.hwp", 16401420L, "fc048cf105f3e433325b1466a83f6d62b3d4b8aeae67a1236028b96acd196c93"),
-        ("hats_hk_summon_ghost.hwp", 11866494L, "664bd9871d7528a195d4e55a8009cd8fc0f52f4141efd2239557dc9db93fa28c"),
-        ("hats_hk_summon_mephisto.hwp", 13341567L, "7a442231fd48c73ea86694b2874327bd566fe29747f749f1f535568bd9468d71"),
+        ("hats_hk_summon_baal.hwp", 14730156L, "a28c994998c5b2ea5bb90309d0bab5dfc6c915e6107ab5976447a78b3824ffbf"),
+        ("hats_hk_summon_cthulhu.hwp", 13344599L, "35db9a25002c2d7770ac8fe215ced7a0344e9d9ea566879567c1ee85e6ee0b0d"),
+        ("hats_hk_summon_diablo.hwp", 15846206L, "8ae582c48c217d4101b0e88f4c741d3b8740d152f1ec59d2e1aba8224c47ab6f"),
+        ("hats_hk_summon_ghost.hwp", 11653883L, "1ddb4c3df96bacc17beacbbf9f22f20a4a8f7f461c66036bac23e0ae9dce3731"),
+        ("hats_hk_summon_mephisto.hwp", 13300931L, "e86b46557ddaac93144f5e91402f50499cd29e56e4aed532c4fd13f1fba52fd8"),
         ("hats_hk_thing.hwp", 7422936L, "e0185f5ebd355b4a4e9b00d271512929ef8d5a7db78dc014bbebb6a1060a5928"),
         ("hats_hk_vampire.hwp", 4369189L, "dd50ecd35f956c83e1355c296d1331ff23288cb529cd35f05690749c09e4f4a3"),
         ("hats_hk_xeno.hwp", 4131431L, "afbe29fdca7359a67872e79d7873c52b538acfd9a253b047e44ee99355fd2ad6"),
@@ -71,7 +71,7 @@ internal static class HalloweenAssetCatalog
         ("sfx.hwp", 850896L, "b56a0737b6e9653cc7f5669b5974683fcca41192e08da5ddb15f368714c46890"),
         ("treats.hwp", 685533L, "4d976a27cb312040938a5c64060f3cc5540eaded8a7a2333b28ed24640051757"),
         ("villa_eject.hwp", 2646188L, "3c9a90ce1c3ed6ddf8ce03f3b271338a438c73ec7072631ac288d8879a8af440"),
-        ("villa_extras.hwp", 8683742L, "16c5affb502e68c06d32d351f1b204cb450375f4795f58d5091fd1758276cef9"),
+        ("villa_extras.hwp", 4712954L, "d84d0dc137a9eddb77c822317548971ecb6ae7382a2623dc3d737d88ae888dcc"),
         ("villa_map.hwp", 33363223L, "a37e17d0b88417d891c9fd69ed71bf8fb228e02697e4ad6cc43783f69b09119a"),
     };
 }

@@ -183,18 +183,25 @@ internal static class HalloweenAssets
     }
 
     /// <summary>Bytes einer Ressource (eingebettet oder aus einem Paket), sonst null.</summary>
-    internal static byte[] Read(string res)
+    internal static byte[] Read(string res) => Read(res, static n => new byte[n], out _);
+
+    /// <summary>Wie Read, aber in einen Puffer des Aufrufers (rent liefert mindestens n Bytes, gueltig sind die ersten length).
+    /// Grosse Bilddateien als frische Felder landen auf dem Large Object Heap und bleiben dort lange liegen.</summary>
+    internal static byte[] Read(string res, Func<int, byte[]> rent, out int length)
     {
-        if (OverridesEmbedded(res)) return ReadPacked(res);
+        if (OverridesEmbedded(res)) return ReadPacked(res, rent, out length);
         using (var s = Own.GetManifestResourceStream(res))
-            if (s != null)
-            {
-                var data = new byte[s.Length];
-                int read = 0;
-                while (read < data.Length) { int n = s.Read(data, read, data.Length - read); if (n <= 0) break; read += n; }
-                return read == data.Length ? data : null;
-            }
-        return ReadPacked(res);
+            if (s != null) return Fill(s, (int)s.Length, rent, out length);
+        return ReadPacked(res, rent, out length);
+    }
+
+    private static byte[] Fill(Stream s, int len, Func<int, byte[]> rent, out int length)
+    {
+        var data = rent(len);
+        int read = 0;
+        while (read < len) { int n = s.Read(data, read, len - read); if (n <= 0) break; read += n; }
+        length = read;
+        return read == len ? data : null;
     }
 
     internal static bool Exists(string res)
@@ -233,18 +240,18 @@ internal static class HalloweenAssets
         return null;
     }
 
-    private static byte[] ReadPacked(string res)
+    private static byte[] ReadPacked(string res) => ReadPacked(res, static n => new byte[n], out _);
+
+    private static byte[] ReadPacked(string res, Func<int, byte[]> rent, out int length)
     {
+        length = 0;
         var e = Locate(res, out long off, out int len);
         if (e == null || !Confirmed(e)) return null;
         try
         {
             using var fs = new FileStream(e.File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             fs.Seek(off, SeekOrigin.Begin);
-            var data = new byte[len];
-            int read = 0;
-            while (read < len) { int n = fs.Read(data, read, len - read); if (n <= 0) break; read += n; }
-            return read == len ? data : null;
+            return Fill(fs, len, rent, out length);
         }
         catch { return null; }
     }

@@ -72,7 +72,7 @@ internal sealed partial class HollowmereWorld
     // Per world on every client: player ids must not carry blessings into another map or lobby.
     private readonly HashSet<byte> Readers = new(), ArmorBlessed = new(), Graced = new();
     private readonly HashSet<byte> PactProtected = new(), PactClaimed = new();
-    private readonly Dictionary<byte, (int Kind, float At)> _pendingBodies = new();
+    private readonly Dictionary<byte, (int Kind, float At, float Hit, float Smoke)> _pendingBodies = new();
     private readonly Dictionary<byte, Sprite> _splitTop = new();
     private readonly Dictionary<byte, Material> _splitMat = new();
     private readonly List<(byte Pid, float At)> _poisoned = new();
@@ -176,7 +176,8 @@ internal sealed partial class HollowmereWorld
         }
         _beingSr.sprite = BeingSprite(being);
         _beingSr.color = being == Being.Ghost ? new Color(0.8f, 0.9f, 1f, 0.75f) : Color.white;
-        _beingGlow.color = BeingGlow[(int)being];
+        var glow = BeingGlow[(int)being];
+        _beingGlow.color = new Color(glow.r, glow.g, glow.b, 0f);      // blendet erst ab dem naechsten Bild auf, sonst blitzt der Kreis einmal voll auf
         FigureStart(being);
         _beingSr.gameObject.SetActive(true);
         _beingGlow.gameObject.SetActive(true);
@@ -232,8 +233,17 @@ internal sealed partial class HollowmereWorld
         }
         if (_being == Being.Cthulhu && now >= _nextFireFx)
         {
-            _nextFireFx = now + 0.4f;
-            CthulhuFire(RitualAt + new Vector2(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(-0.2f, 0.2f)));
+            if (_fig == null)
+            {
+                _nextFireFx = now + 0.4f;
+                CthulhuFire(RitualAt + new Vector2(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(-0.2f, 0.2f)));
+            }
+            else if (t < dur)                                          // die Blitze schlagen links und rechts von ihm in den Ring, nicht vor seinem Gesicht
+            {
+                _nextFireFx = now + UnityEngine.Random.Range(0.5f, 0.9f);
+                float w = UnityEngine.Random.Range(-0.6f, 0.45f);
+                CthulhuFire(RitualAt + new Vector2((UnityEngine.Random.value < 0.5f ? -1f : 1f) * StarRx * 1.12f * Mathf.Cos(w), StarRy * 1.12f * Mathf.Sin(w) + 0.35f));
+            }
         }
         if (AmHost && _demonKillsLeft > 0 && t > 1f && t < dur && now >= _nextDemonKill)
         {
@@ -560,10 +570,11 @@ internal sealed partial class HollowmereWorld
 
     private void NoteVictim(byte pid, int kind)
     {
-        _pendingBodies[pid] = (kind, Time.time);
-        if (kind != 1) FigureStrike(pid);                             // Gift: das Wesen schlug schon beim Vergiften zu
+        float now = Time.time;
+        var (hit, smoke) = kind != 1 ? FigureStrike(pid) : (now, now);  // Gift: das Wesen schlug schon beim Vergiften zu
+        _pendingBodies[pid] = (kind, now, hit, smoke);
         if (kind == 2) CaptureTopHalf(pid);
-        if (kind == 4)
+        if (kind == 4 && _jetStrip == null)                             // mit Bildfolge kommt der Blitz aus seiner Hand (<wesen>_jet)
         {
             var p = PlayerControl.AllPlayerControls.ToArray().FirstOrDefault(x => x != null && x.PlayerId == pid);
             if (p != null) CthulhuFire(p.GetTruePosition());
@@ -626,11 +637,15 @@ internal sealed partial class HollowmereWorld
     private void BodyTick(float now)
     {
         if (_pendingBodies.Count == 0) return;
+        bool due = false;
+        foreach (var e in _pendingBodies.Values) if (now >= e.Hit) { due = true; break; }
+        if (!due) return;                                             // der Strahl ist noch unterwegs
         DeadBody[] bodies;
         try { bodies = Object.FindObjectsOfType<DeadBody>(); } catch { return; }
         foreach (var pid in _pendingBodies.Keys.ToList())
         {
-            var (kind, at) = _pendingBodies[pid];
+            var (kind, at, hit, smoke) = _pendingBodies[pid];
+            if (now < hit) continue;
             var b = bodies.FirstOrDefault(x => x.Alive() && x.ParentId == pid);
             if (!b.Alive()) { if (now - at > 6f) _pendingBodies.Remove(pid); continue; }
             _pendingBodies.Remove(pid);
@@ -641,7 +656,7 @@ internal sealed partial class HollowmereWorld
                     foreach (var sr in b.GetComponentsInChildren<SpriteRenderer>()) if (sr.Alive()) sr.SetTint(new Color(0.2f, 0.16f, 0.14f, sr.Tint().a));
                     for (int i = 0; i < 10; i++)
                         Spawn(_puffSprite ??= PaintPuff(), (Vector2)b.Pos() + new Vector2(UnityEngine.Random.Range(-0.3f, 0.3f), 0.1f),
-                            new Vector2(UnityEngine.Random.Range(-0.1f, 0.1f), 0.5f), new Color(0.25f, 0.25f, 0.25f, 0.7f), i * 0.35f, 2.5f);
+                            new Vector2(UnityEngine.Random.Range(-0.1f, 0.1f), 0.5f), new Color(0.25f, 0.25f, 0.25f, 0.7f), Mathf.Max(0f, smoke - now) + i * 0.35f, 2.5f);
                 }
                 else if (kind == 1)
                 {

@@ -68,6 +68,7 @@ internal sealed partial class GraveyardWorld
 
     internal static Sprite _candleOff, _floorGlowSprite, _candleGlowSprite;
     internal static Sprite[] _candleOn, _rise, _idle, _sink;
+    private static float _demonMid = 0.25f;                        // Hoehe der Grubenmitte ueber der Standlinie (egg_demon.txt)
     private static bool _artTried;
 
     // ------------------------------------------------------------------ Aufbau
@@ -217,7 +218,7 @@ internal sealed partial class GraveyardWorld
         {
             var d = new GameObject("RitualDemon") { layer = layer };
             d.transform.SetParent(_ritualRoot, false);
-            var feet = RitualCenter + new Vector2(0f, -0.25f);
+            var feet = RitualCenter + new Vector2(0f, -_demonMid);        // Mitte der Grube = Mitte des Kreises
             d.transform.localPosition = new Vector3(feet.x, feet.y, Depth(feet.y));
             _demonSr = d.AddComponent<SpriteRenderer>();
         }
@@ -367,10 +368,23 @@ internal sealed partial class GraveyardWorld
         _rise = Frames("egg_demon_rise_", 12, true);
         _idle = Frames("egg_demon_idle_", 8, true);
         _sink = Frames("egg_demon_sink_", 8, true);
+        _demonMid = PitHeight();
         if (_idle.Length == 0 && _rise.Length == 0) _idle = new[] { PaintDemon() };
         _floorGlowSprite = Art("egg_demon_floor_glow.png", false) ?? PaintGlow();
         _candleGlowSprite = Art("egg_candle_glow.png", false);
         HalloweenPlugin.Logger.LogInfo($"{LogPrefix} pentagram art: candle {(_candleOn.Length > 2 ? "delivered" : "fallback")}, demon {_rise.Length}/{_idle.Length}/{_sink.Length} frames");
+    }
+
+    // egg_demon.txt: Hoehe der Grubenmitte ueber dem unteren Bildrand in Pixeln. Ohne Datei steht die Figur wie bisher 0,25 m unter der Kreismitte.
+    private static float PitHeight()
+    {
+        try
+        {
+            if (!HalloweenAssets.Exists(EggRes + "egg_demon.txt")) return 0.25f;
+            var line = System.Text.Encoding.UTF8.GetString(HalloweenAssets.Read(EggRes + "egg_demon.txt")).Trim();
+            return float.TryParse(line, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float px) ? px / RitualPpm : 0.25f;
+        }
+        catch (Exception e) { HalloweenPlugin.Logger.LogWarning($"{LogPrefix} egg_demon.txt: {e.Message}"); return 0.25f; }
     }
 
     private static Sprite[] Frames(string prefix, int max, bool feet)

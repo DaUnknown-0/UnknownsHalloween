@@ -58,7 +58,6 @@ internal sealed partial class HollowmereWorld
     {
         GraveyardWorld.LoadArt();
         GraveyardWorld.DemonVictims.Clear();                       // Opfer frueherer Runden (sonst "The Demon" an fremden Toden)
-        _pentagramSprite ??= PaintPentagram();
         // wie auf dem Friedhof: eigene Ebene auf Weltposition 0 und Massstab 1 (der worldRoot haengt am Schiff)
         _ritualRoot = new GameObject("Hollowmere_Ritual").transform;
         _ritualRoot.SetParent(_root, false);
@@ -70,7 +69,7 @@ internal sealed partial class HollowmereWorld
         var floor = new GameObject("RitualPentagram") { layer = layer };
         floor.transform.SetParent(_ritualRoot, false);
         floor.transform.localPosition = new Vector3(RitualAt.x, RitualAt.y, GraveyardWorld.AtlasMuseumBuilderFloorZ - 1.4f);
-        floor.AddComponent<SpriteRenderer>().sprite = _pentagramSprite;
+        floor.AddComponent<SpriteRenderer>().sprite = CircleArt("ritual_circle.png") ?? (_pentagramSprite ??= PaintPentagram());
 
         for (int k = 0; k < 5; k++)
         {
@@ -344,6 +343,9 @@ internal sealed partial class HollowmereWorld
     }
 
     // ------------------------------------------------------------------ Bodenbild
+
+    /// <summary>Gezeichneter Kreis aus dem Paket (576x480, 160 Pixel je Meter, Mitte = Kreismitte); null, solange er fehlt, dann malt die Mod ihn selbst.</summary>
+    private static Sprite CircleArt(string file) => HwArt.Get("villa_extra", file, 576f / RitualPpm, new Vector2(0.5f, 0.5f), null);
 
     /// <summary>Pentagramm in getrocknetem Blut: zwei Ringe um die Spitzen, der Stern (Spitze k zu k+2), leicht ausgefranst.</summary>
     private static Sprite PaintPentagram()

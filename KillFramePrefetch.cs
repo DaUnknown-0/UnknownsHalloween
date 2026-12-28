@@ -17,6 +17,10 @@
  * worker decoded the whole scene at once. Large-object allocations trigger full garbage collections, which freeze the
  * game for a moment in a busy round. Now the big buffers come from a pool and go back after the upload (Release), and the
  * worker stays at most Ahead frames in front of the playback.
+ *
+ * 2026-12-27: the files themselves go through the pool as well. The drawn scenes have few but large files (over 85 KB, up
+ * to 25 MB per scene), as fresh arrays they piled up on the large object heap. A picture no longer keeps its file: the
+ * crop is read right after decoding, and the rare picture that comes back after its texture went is read again.
  */
 
 using System;
@@ -34,7 +38,9 @@ namespace UnknownsHalloween {
     internal static class KillFramePrefetch {
 
         internal sealed class Picture {
-            public byte[] Png;          // the file (crop chunk, fallback decode)
+            public string Path;         // the file, read again when the texture is gone or our decoder does not cover it
+            public bool Cropped;        // the picture is a cut-out of the stage: stage size and top-left corner
+            public int StageW, StageH, X, Y;
             public int W, H;
             public byte[] Rgba;         // bottom row first, as Texture2D wants it (pooled, may be longer than W*H*4); null = decode on the main thread
             public bool Blackout;       // the whole picture is opaque black (Weeping Angel "blink"): drawn over the whole screen
@@ -136,16 +142,27 @@ namespace UnknownsHalloween {
         }
 
         private static Picture Load(int frame, int layer, string path, int gen) {
-            byte[] png = HalloweenAssets.Read(path);
-            if (png == null) return null;
+            var pool = Pool;
+            byte[] png = HalloweenAssets.Read(path, pool.Rent, out int len);
+            if (png == null) {
+                // the drawn scenes have no victim layers for most of their frames: a miss is remembered, else the playback
+                // looks the same missing file up again on the main thread at every frame change (2026-12-27)
+                if (!HalloweenAssets.Pending(path)) lock (Gate) if (gen == generation) ready[(frame, layer)] = null;
+                return null;
+            }
             string hash;
-            using (var md5 = MD5.Create()) hash = Convert.ToBase64String(md5.ComputeHash(png));
+            using (var md5 = MD5.Create()) hash = Convert.ToBase64String(md5.ComputeHash(png, 0, len));
             Picture pic;
             lock (Gate) byHash.TryGetValue(hash, out pic);
             if (pic == null) {
-                pic = new Picture { Png = png };
-                try { pic.Rgba = Decode(png, out pic.W, out pic.H); pic.Blackout = IsBlackout(pic.Rgba, pic.W, pic.H); } catch { pic.Rgba = null; }
+                pic = new Picture { Path = path };
+                try {
+                    pic.Cropped = HalloweenCostumes.TryReadCrop(png, len, out pic.StageW, out pic.StageH, out pic.X, out pic.Y);
+                    pic.Rgba = Decode(png, len, out pic.W, out pic.H);
+                    pic.Blackout = IsBlackout(pic.Rgba, pic.W, pic.H);
+                } catch { pic.Rgba = null; }
             }
+            pool.Return(png);
             byte[] spare = null;
             lock (Gate) {
                 if (gen != generation) { spare = pic.Rgba; pic.Rgba = null; }
@@ -167,15 +184,15 @@ namespace UnknownsHalloween {
 
         /// <summary>RGBA, bottom row first, in a pooled buffer (at least w*h*4 long; give it back through Release).
         /// Null for formats it does not cover (16 bit, interlaced).</summary>
-        internal static byte[] Decode(byte[] png, out int w, out int h) {
+        private static byte[] Decode(byte[] png, int length, out int w, out int h) {
             w = h = 0;
             int depth = 0, type = 0, interlace = 0;
             byte[] plte = null, trns = null;
             // IDAT-Laenge zuerst zusammenzaehlen, dann in einen gepoolten Puffer kopieren
             int idatLen = 0;
-            for (int q = 8; q + 8 <= png.Length;) {
+            for (int q = 8; q + 8 <= length;) {
                 int ln = Be(png, q);
-                if (ln < 0 || q + 12 + ln > png.Length) break;
+                if (ln < 0 || q + 12 + ln > length) break;
                 if (png[q + 4] == (byte)'I' && png[q + 5] == (byte)'D' && png[q + 6] == (byte)'A' && png[q + 7] == (byte)'T') idatLen += ln;
                 q += 12 + ln;
             }
@@ -183,11 +200,11 @@ namespace UnknownsHalloween {
             int idatPos = 0;
             try {
             int p = 8;
-            while (p + 8 <= png.Length) {
+            while (p + 8 <= length) {
                 int len = Be(png, p);
                 string id = System.Text.Encoding.ASCII.GetString(png, p + 4, 4);
                 int d = p + 8;
-                if (len < 0 || d + len > png.Length) return null;
+                if (len < 0 || d + len > length) return null;
                 if (id == "IHDR") { w = Be(png, d); h = Be(png, d + 4); depth = png[d + 8]; type = png[d + 9]; interlace = png[d + 12]; }
                 else if (id == "PLTE") { plte = new byte[len]; Buffer.BlockCopy(png, d, plte, 0, len); }
                 else if (id == "tRNS") { trns = new byte[len]; Buffer.BlockCopy(png, d, trns, 0, len); }
