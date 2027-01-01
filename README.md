@@ -1,5 +1,9 @@
 # Unknown's Halloween
 
+> **Unknown's Halloween goes on in Rust: [Halloween-rust](https://github.com/DaUnknown-0/Halloween-rust).** Version 1.4.1 is the last one in C#. It fetches the Rust versions of all our
+> installed mods by itself and asks for a restart, your settings stay. If a start fails, the C# mods come back.
+> The 64-bit game (Epic Games, Microsoft Store) has no Rust version and stays on 1.4.1.
+
 Add-on for [Unknown's Collection](https://github.com/DaUnknown-0/UnknownsCollection) (The Other Roles, Among Us).
 
 ## Contents
@@ -23,7 +27,7 @@ Put `UnknownsHalloween.dll` into `BepInEx/plugins` next to `UnknownsCollection.d
 
 ## Releases
 
-Pushing a tag `vX.Y.Z` (stable) or `vX.Y.Z.W` (test version) builds the DLL in GitHub Actions and attaches it to a release.
+Start the workflow "Release" by hand with the number (`vX.Y.Z`): GitHub Actions builds the DLL and puts it into a draft.
 
 ## License
 
